@@ -11,7 +11,7 @@ const STATUS_PILLS = [
   { value: "all", label: "All status" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
-  { value: "rejected", label: "Rejected" },
+  { value: "rejected", label: "Returned" },
 ];
 const SEMESTERS = [
   { value: "all", label: "All semesters" },
@@ -20,14 +20,14 @@ const SEMESTERS = [
   { value: "Summer", label: "Summer" },
 ];
 
-// What "Pending / Approved / Rejected" mean depends on who is looking.
+// What "Pending / Approved / Returned" mean depends on who is looking.
 const bucket = (status, viewer) =>
   (viewer === "vpaa"
     ? { dean_approved: "pending", approved: "approved", rejected: "rejected" }
     : { pending: "pending", dean_approved: "approved", approved: "approved", rejected: "rejected" })[status];
 
 function ListBadge({ status, viewer }) {
-  const map = { pending: ["Pending", "b-pending"], approved: ["Approved", "b-approved"], rejected: ["Rejected", "b-rejected"] };
+  const map = { pending: ["Pending", "b-pending"], approved: ["Approved", "b-approved"], rejected: ["Returned", "b-rejected"] };
   const [text, cls] = map[bucket(status, viewer)] ?? ["—", "b-neutral"];
   return (
     <>

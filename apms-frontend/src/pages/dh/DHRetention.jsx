@@ -120,13 +120,22 @@ export default function DHRetention() {
 
       <Card><RetentionTiles counts={counts} enrolled={enrolled} /></Card>
 
+      {locked ? (
+        <Card>
+          {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
+          <Notice kind="info">
+            {report.status === "approved"
+              ? "This period's retention report is approved. It is final and view-only."
+              : "This period's retention report was submitted. It is view-only while it is being reviewed."}
+          </Notice>
+        </Card>
+      ) : (
       <Card>
         <h2 className="ap-card-title mb-4">{editId ? "Edit Retention Record" : "New Retention Record"}</h2>
         {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
-        {locked && <div className="mb-4"><Notice kind="info">This period's retention report was already submitted, so records are locked.</Notice></div>}
 
-        <fieldset disabled={locked || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="ap-form-grid">
             <Field label="Name">
               <TextInput value={form.student_name} onChange={(e) => set("student_name")(e.target.value)} placeholder="Enter student name…" />
@@ -156,6 +165,7 @@ export default function DHRetention() {
           </div>
         </fieldset>
       </Card>
+      )}
 
       <Card>
         <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
@@ -165,13 +175,15 @@ export default function DHRetention() {
               {report ? "Report status:" : "Report not submitted yet."} {report && <StatusBadge status={report.status} viewer="dh" />}
             </p>
           </div>
-          <Button icon={Send} onClick={submitReport} disabled={busy || locked || records.length === 0}>
-            {report?.status === "rejected" ? "Resubmit report to Dean" : "Submit report to Dean"}
-          </Button>
+          {!locked && (
+            <Button icon={Send} onClick={submitReport} disabled={busy || records.length === 0}>
+              {report?.status === "rejected" ? "Resubmit report to Dean" : "Submit report to Dean"}
+            </Button>
+          )}
         </div>
 
         {report?.status === "rejected" && (
-          <div className="mb-4"><Notice kind="error">Rejected: {report.rejection_reason}. Fix the records below, then resubmit.</Notice></div>
+          <div className="mb-4"><Notice kind="error">Returned: {report.rejection_reason}. Fix the records below, then resubmit.</Notice></div>
         )}
         {!report && records.length > 0 && (
           <div className="mb-4"><Notice kind="info">

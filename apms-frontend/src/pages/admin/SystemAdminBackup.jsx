@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Database, Download, RotateCcw, Trash2, Upload } from "lucide-react";
+import { Database, Download, LockKeyhole, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { num } from "../../lib/format";
@@ -23,11 +23,19 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString("en-US", {
 }) : "—");
 const size = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const RESTORE_WARNING = "This replaces every record in the system with the contents of the backup. "
-  + "Anything entered after the backup was made will be lost. Continue?";
+  + "Anything entered after the backup was made will be lost.";
 
-// Saves a backup kept on the server to this computer.
-async function saveToComputer(filename) {
-  const res = await api.get(`/backups/${filename}/download`, { responseType: "blob" });
+// Downloads come back as a file, so an error message has to be read out of it.
+async function readError(err, fallback) {
+  const data = err?.response?.data;
+  if (data instanceof Blob) {
+    try { return JSON.parse(await data.text()).message || fallback; } catch { return fallback; }
+  }
+  return apiError(err, fallback);
+}
+
+async function saveToComputer(filename, password) {
+  const res = await api.post(`/backups/${filename}/download`, { password }, { responseType: "blob" });
   const url = URL.createObjectURL(res.data);
   const link = document.createElement("a");
   link.href = url;
@@ -38,67 +46,111 @@ async function saveToComputer(filename) {
   URL.revokeObjectURL(url);
 }
 
+// Asks for the System Admin's own password before a backup action runs.
+function PasswordPrompt({ ask, onClose }) {
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const confirm = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await ask.run(password);
+      onClose();
+    } catch (err) {
+      setError(await readError(err, "Something went wrong."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="ap-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <form className="ap-modal" role="dialog" aria-modal="true" aria-label={ask.title} onSubmit={confirm}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="ap-card-title">{ask.title}</h3>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-[var(--muted)]" disabled={busy}><X size={18} /></button>
+        </div>
+        {ask.warning && <div className="mb-3"><Notice kind="error">{ask.warning}</Notice></div>}
+        {error && <div className="mb-3"><Notice kind="error">{error}</Notice></div>}
+        <label className="ap-label" htmlFor="backup-password">Enter your System Admin password to continue</label>
+        <div className="ap-input-icon">
+          <LockKeyhole size={17} aria-hidden="true" />
+          <input id="backup-password" type="password" className="ap-input" autoComplete="current-password" autoFocus
+            value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <div className="flex gap-2 mt-4">
+          <Button type="submit" variant={ask.danger ? "reject" : "primary"} disabled={busy || !password}>
+            {busy ? "Working…" : ask.confirmText}
+          </Button>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function SystemAdminBackup() {
   const { data: backups, loading, error: loadError, reload } = useApi("/backups");
-  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState(null);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
-  const [file, setFile] = useState(null);      // { name, backup }
+  const [file, setFile] = useState(null); // { name, backup }
   const [fileError, setFileError] = useState("");
   const [understood, setUnderstood] = useState(false);
 
-  const start = () => { setBusy(true); setError(""); setSuccess(""); };
+  const askFor = (config) => { setError(""); setSuccess(""); setAsk(config); };
 
-  const create = async () => {
-    start();
-    try {
-      const res = await api.post("/backups");
-      await saveToComputer(res.data.filename);
+  const create = () => askFor({
+    title: "Create & download backup",
+    confirmText: "Create Backup",
+    run: async (password) => {
+      const res = await api.post("/backups", { password });
+      await saveToComputer(res.data.filename, password);
       setSuccess(`Backup created with ${num(res.data.total_rows)} records and saved to this computer as ${res.data.filename}.`);
       reload();
-    } catch (err) {
-      setError(apiError(err, "Could not create the backup."));
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+  });
 
-  const download = async (b) => {
-    start();
-    try {
-      await saveToComputer(b.filename);
-    } catch {
-      setError(`Could not download ${b.filename}.`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const download = (b) => askFor({
+    title: `Download ${b.filename}`,
+    confirmText: "Download",
+    run: async (password) => saveToComputer(b.filename, password),
+  });
 
-  const restoreServer = async (b) => {
-    if (!window.confirm(`Restore ${b.filename}?\n\n${RESTORE_WARNING}`)) return;
-    start();
-    try {
-      await api.post(`/backups/${b.filename}/restore`, { confirm: true });
+  const restoreServer = (b) => askFor({
+    title: `Restore ${b.filename}`,
+    confirmText: "Restore",
+    danger: true,
+    warning: RESTORE_WARNING,
+    run: async (password) => {
+      await api.post(`/backups/${b.filename}/restore`, { confirm: true, password });
       setSuccess(`Restored from ${b.filename} (made ${when(b.created_at)}).`);
-    } catch (err) {
-      setError(apiError(err, "The restore failed. No records were changed."));
-    } finally {
-      setBusy(false);
-    }
-  };
+    },
+  });
+
+  const restoreUpload = () => askFor({
+    title: `Import ${file.name}`,
+    confirmText: "Import & Restore",
+    danger: true,
+    warning: RESTORE_WARNING,
+    run: async (password) => {
+      await api.post("/backups/restore", { confirm: true, name: file.name, backup: file.backup, password });
+      setSuccess(`Restored from ${file.name} (made ${when(file.backup.created_at)}).`);
+      setFile(null); setUnderstood(false);
+    },
+  });
 
   const remove = async (b) => {
     if (!window.confirm(`Delete ${b.filename} from the server? Copies saved on computers are not affected.`)) return;
-    start();
+    setError(""); setSuccess("");
     try {
       await api.delete(`/backups/${b.filename}`);
       setSuccess(`${b.filename} deleted from the server.`);
       reload();
     } catch (err) {
       setError(apiError(err, "Could not delete the backup."));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -112,20 +164,6 @@ export default function SystemAdminBackup() {
       setFile({ name: chosen.name, backup });
     } catch {
       setFileError("That file is not an APMS backup. Choose a .json file made by this page.");
-    }
-  };
-
-  const restoreUpload = async () => {
-    if (!window.confirm(RESTORE_WARNING)) return;
-    start();
-    try {
-      await api.post("/backups/restore", { confirm: true, name: file.name, backup: file.backup });
-      setSuccess(`Restored from ${file.name} (made ${when(file.backup.created_at)}).`);
-      setFile(null); setUnderstood(false);
-    } catch (err) {
-      setError(apiError(err, "The restore failed. No records were changed."));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -144,11 +182,11 @@ export default function SystemAdminBackup() {
         <SectionTitle icon={Database} tone="green" title="Create a backup"
           subtitle="Saves every report and record, plus schools, programs and academic periods." />
         <Notice kind="info">
-          The backup downloads to this computer. Keep it somewhere safe, such as a USB drive or the office's shared drive.
+          You will be asked for your password. The backup downloads to this computer; keep it somewhere safe, such as a USB drive.
           User accounts are not included, so passwords are never rolled back.
         </Notice>
         <div className="ap-form-actions">
-          <Button icon={Download} onClick={create} disabled={busy}>{busy ? "Working…" : "Create & Download Backup"}</Button>
+          <Button icon={Download} onClick={create}>Create &amp; Download Backup</Button>
         </div>
       </Card>
 
@@ -183,9 +221,7 @@ export default function SystemAdminBackup() {
               </span>
             </label>
             <div className="ap-form-actions">
-              <Button variant="reject" icon={RotateCcw} onClick={restoreUpload} disabled={busy || !understood}>
-                {busy ? "Restoring…" : "Restore This Backup"}
-              </Button>
+              <Button variant="reject" icon={RotateCcw} onClick={restoreUpload} disabled={!understood}>Restore This Backup</Button>
             </div>
           </div>
         )}
@@ -209,9 +245,9 @@ export default function SystemAdminBackup() {
                     <td className="py-3 px-4">{size(b.size_bytes)}</td>
                     <td className="py-3 px-4">
                       <div className="flex gap-2">
-                        <Button small variant="ghost" icon={Download} onClick={() => download(b)} disabled={busy}>Download</Button>
-                        <Button small variant="reject" icon={RotateCcw} onClick={() => restoreServer(b)} disabled={busy}>Restore</Button>
-                        <Button small variant="ghost" icon={Trash2} onClick={() => remove(b)} disabled={busy}>Delete</Button>
+                        <Button small variant="ghost" icon={Download} onClick={() => download(b)}>Download</Button>
+                        <Button small variant="reject" icon={RotateCcw} onClick={() => restoreServer(b)}>Restore</Button>
+                        <Button small variant="ghost" icon={Trash2} onClick={() => remove(b)}>Delete</Button>
                       </div>
                     </td>
                   </tr>
@@ -221,6 +257,8 @@ export default function SystemAdminBackup() {
           </div>
         )}
       </Card>
+
+      {ask && <PasswordPrompt ask={ask} onClose={() => setAsk(null)} />}
     </>
   );
 }

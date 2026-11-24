@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
+import { getUser } from "../lib/session";
 
 const Ctx = createContext(null);
 
@@ -7,12 +8,11 @@ const Ctx = createContext(null);
 // programs, and the departmental-achievement modules) and owns the
 // "AY 2026–2027" selector shown on every page.
 export function AcademicProvider({ children }) {
-  const user = useMemo(() => JSON.parse(localStorage.getItem("user") || "null"), []);
+  const user = useMemo(() => getUser(), []);
   const [periods, setPeriods] = useState([]);
   const [schools, setSchools] = useState([]);
   const [programs, setPrograms] = useState([]);
   const [modules, setModules] = useState([]);
-  const [year, setYear] = useState("");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -33,16 +33,30 @@ export function AcademicProvider({ children }) {
     [periods]
   );
 
+  // The selector holds either a whole school year ("y:2027-2028") or one
+  // semester ("p:12"). It starts on the active semester.
+  const [pick, setPick] = useState("");
   useEffect(() => {
-    if (!year && periods.length) setYear(activePeriod?.school_year || years[0] || "");
-  }, [periods, year, activePeriod, years]);
+    if (pick || !periods.length) return;
+    if (activePeriod) setPick(`p:${activePeriod.id}`);
+    else if (years[0]) setPick(`y:${years[0]}`);
+  }, [periods, pick, activePeriod, years]);
+
+  const pickedPeriod = pick.startsWith("p:") ? periods.find((p) => String(p.id) === pick.slice(2)) ?? null : null;
+  const year = pickedPeriod?.school_year ?? (pick.startsWith("y:") ? pick.slice(2) : "");
+  const setYear = (y) => setPick(y ? `y:${y}` : "");
 
   const value = {
     user, periods, schools, programs, modules, year, setYear, years, activePeriod, ready,
+    pick, setPick, pickedPeriod,
     school: schools.find((s) => s.id == user?.school_id) || null,
     program: programs.find((g) => g.id == user?.program_id) || null,
     schoolPrograms: (schoolId) => programs.filter((g) => g.school_id == schoolId && g.is_active !== false),
-    inYear: (row) => !year || (row?.academic_period?.school_year ?? "") === year,
+    // True when a record belongs to the selected school year, or to the selected semester.
+    inYear: (row) => {
+      if (pickedPeriod) return Number(row?.academic_period_id ?? row?.academic_period?.id) === pickedPeriod.id;
+      return !year || (row?.academic_period?.school_year ?? "") === year;
+    },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

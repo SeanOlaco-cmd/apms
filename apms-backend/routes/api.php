@@ -23,8 +23,10 @@ use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\StudentCaseController;
 
-// Public
-Route::post('/login', [AuthController::class, 'login']);
+// Public. Limited to a few tries a minute so passwords and answers can't be guessed quickly.
+Route::middleware('throttle:10,1')->post('/login', [AuthController::class, 'login']);
+Route::middleware('throttle:10,1')->post('/forgot-password/questions', [AuthController::class, 'forgotQuestions']);
+Route::middleware('throttle:5,1')->post('/forgot-password/reset', [AuthController::class, 'forgotReset']);
 
 Route::middleware('auth:sanctum')->group(function () {
 
@@ -33,6 +35,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/change-password', [AuthController::class, 'changePassword']);
     Route::put('/profile/username', [AuthController::class, 'updateUsername']);
+    Route::put('/profile/security-questions', [AuthController::class, 'updateSecurityQuestions']);
     Route::post('/profile/avatar', [AuthController::class, 'uploadAvatar']);
     Route::delete('/profile/avatar', [AuthController::class, 'removeAvatar']);
 
@@ -75,7 +78,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('role:dean')->delete("/{$uri}/{{$param}}", [$controller, 'destroy']);
     }
 
-    // VPAA-owned: class monitoring, backup & recovery.
+    // Old class monitoring (kept for older records).
     Route::middleware('role:president,vpaa')->get('/class-monitoring', [ClassMonitoringController::class, 'index']);
     Route::middleware('role:president,vpaa')->get('/class-monitoring/{classMonitoring}', [ClassMonitoringController::class, 'show']);
     Route::middleware('role:vpaa')->post('/class-monitoring', [ClassMonitoringController::class, 'store']);
@@ -87,7 +90,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:system_admin')->get('/backups', [BackupController::class, 'index']);
     Route::middleware('role:system_admin')->post('/backups', [BackupController::class, 'store']);
     Route::middleware('role:system_admin')->post('/backups/restore', [BackupController::class, 'restoreUpload']);
-    Route::middleware('role:system_admin')->get('/backups/{filename}/download', [BackupController::class, 'download']);
+    Route::middleware('role:system_admin')->post('/backups/{filename}/download', [BackupController::class, 'download']);
     Route::middleware('role:system_admin')->post('/backups/{filename}/restore', [BackupController::class, 'restore']);
     Route::middleware('role:system_admin')->delete('/backups/{filename}', [BackupController::class, 'destroy']);
 
@@ -128,10 +131,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::middleware('role:system_admin')->delete("/{$uri}/{{$param}}", [$controller, 'destroy']);
     }
 
-    // User management: System Admin only (writes, password EXCLUDED). VPAA read-only.
-    Route::middleware('role:system_admin,vpaa')->get('/users', [UserController::class, 'index']);
-    Route::middleware('role:system_admin,vpaa')->get('/users/{user}', [UserController::class, 'show']);
+    // User management: System Admin only.
+    Route::middleware('role:system_admin')->get('/users', [UserController::class, 'index']);
+    Route::middleware('role:system_admin')->get('/users/{user}', [UserController::class, 'show']);
     Route::middleware('role:system_admin')->post('/users', [UserController::class, 'store']);
+    Route::middleware('role:system_admin')->post('/users/{user}/replace', [UserController::class, 'replace']);
     Route::middleware('role:system_admin')->put('/users/{user}', [UserController::class, 'update']);
     Route::middleware('role:system_admin')->patch('/users/{user}', [UserController::class, 'update']);
     Route::middleware('role:system_admin')->delete('/users/{user}', [UserController::class, 'destroy']);
@@ -176,6 +180,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:dean,vpaa,president,system_admin')->get('/achievement-modules', [DeptAchievementController::class, 'modules']);
     Route::middleware('role:dean,vpaa,president')->get('/dept-achievements', [DeptAchievementController::class, 'index']);
     Route::middleware('role:dean')->post('/dept-achievements', [DeptAchievementController::class, 'store']);
+    Route::middleware('role:dean')->post('/dept-achievements/batch', [DeptAchievementController::class, 'storeMany']);
     Route::middleware('role:dean')->put('/dept-achievements/{deptAchievement}', [DeptAchievementController::class, 'resubmit']);
     Route::middleware('role:dean')->patch('/dept-achievements/{deptAchievement}', [DeptAchievementController::class, 'resubmit']);
     Route::middleware('role:vpaa')->put('/dept-achievements/{deptAchievement}/vpaa-review', [DeptAchievementController::class, 'vpaaReview']);

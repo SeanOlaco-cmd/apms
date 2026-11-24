@@ -1,19 +1,15 @@
 import { useState } from "react";
-import { RefreshCw, Send } from "lucide-react";
+import { Pencil, RefreshCw, Send } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { ENROLLMENT_YEARS, yearLabel } from "../../lib/academic";
 import { num } from "../../lib/format";
+import EnrollmentGrid, { GRID, gridTotals } from "../../components/EnrollmentGrid";
 import {
-  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, NumberInput, PageHeader, StatusBadge, TextArea,
+  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, StatusBadge, TextArea,
 } from "../../components/ui";
 
-const GRID = ENROLLMENT_YEARS.flatMap((y) => [`y${y}_new`, `y${y}_old`]);
-const blank = () => ({
-  total_enrolled: "", male_count: "", female_count: "", notes: "",
-  ...Object.fromEntries(GRID.map((k) => [k, ""])),
-});
+const blank = () => ({ notes: "", ...Object.fromEntries(GRID.map((k) => [k, ""])) });
 const n = (v) => Number(v || 0);
 
 export default function DHEnrollment() {
@@ -25,29 +21,20 @@ export default function DHEnrollment() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
-  const newTotal = ENROLLMENT_YEARS.reduce((sum, y) => sum + n(form[`y${y}_new`]), 0);
-  const oldTotal = ENROLLMENT_YEARS.reduce((sum, y) => sum + n(form[`y${y}_old`]), 0);
-  const total = n(form.total_enrolled);
-  const sexOk = n(form.male_count) + n(form.female_count) === total;
-  const ageOk = newTotal + oldTotal === total;
+  const setCell = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const { total } = gridTotals(form);
 
-  // One report per program per period: an existing one blocks a new submission.
+  // One report per program per period. Once it exists it is shown as view-only,
+  // unless the Dean or VPAA returned it and the Department Head is fixing it.
   const mine = activePeriod ? rows.find((r) => r.academic_period_id === activePeriod.id) : null;
-  const locked = !!mine && !editId;
-  const canSubmit = !!activePeriod && !locked && !busy && form.total_enrolled !== "" && sexOk && ageOk;
+  const showForm = !!activePeriod && (!mine || editId === mine.id);
+  const canSubmit = showForm && !busy && total > 0;
 
   const reset = () => { setForm(blank()); setEditId(null); setError(""); };
 
   const startEdit = (row) => {
-    setEditId(row.id);
-    setSuccess("");
-    setError("");
-    setForm({
-      total_enrolled: String(row.total_enrolled), male_count: String(row.male_count),
-      female_count: String(row.female_count), notes: row.notes ?? "",
-      ...Object.fromEntries(GRID.map((k) => [k, String(row[k] ?? 0)])),
-    });
+    setEditId(row.id); setSuccess(""); setError("");
+    setForm({ notes: row.notes ?? "", ...Object.fromEntries(GRID.map((k) => [k, String(row[k] ?? 0)])) });
     window.scrollTo?.(0, 0);
   };
 
@@ -55,14 +42,13 @@ export default function DHEnrollment() {
     setBusy(true); setError(""); setSuccess("");
     const payload = {
       academic_period_id: activePeriod.id,
-      total_enrolled: total, male_count: n(form.male_count), female_count: n(form.female_count),
       notes: form.notes || null,
       ...Object.fromEntries(GRID.map((k) => [k, n(form[k])])),
     };
     try {
       if (editId) {
         await api.put(`/enrollment/${editId}`, payload);
-        setSuccess("Enrollment data updated and resubmitted to your Dean.");
+        setSuccess("Enrollment data corrected and resubmitted to your Dean.");
       } else {
         await api.post("/enrollment", payload);
         setSuccess("Enrollment data submitted to your Dean.");
@@ -80,86 +66,60 @@ export default function DHEnrollment() {
     <>
       <PageHeader crumb="Enrollment Data" title="Enrollment Data" subtitle="Submit enrollment data for your program." />
 
-      <Card>
-        <h2 className="ap-card-title mb-4">{editId ? "Edit Submission" : "New Submission"}</h2>
-        {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
-        {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
-        {locked && (
-          <div className="mb-4">
-            <Notice kind={mine.status === "rejected" ? "error" : "info"}>
-              {mine.status === "rejected"
-                ? `Your Dean or VPAA rejected this period's report: ${mine.rejection_reason ?? "no reason given"}. Use Edit in the list below to fix and resubmit it.`
-                : "Your program already submitted enrollment data for this period, so the form is locked."}
-            </Notice>
-          </div>
-        )}
+      {success && <Notice kind="success">{success}</Notice>}
 
-        <fieldset disabled={locked || busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {!activePeriod && !loading && (
+        <Card><Notice kind="error">There is no active academic period. Ask the System Admin to set one.</Notice></Card>
+      )}
+
+      {showForm && (
+        <Card>
+          <h2 className="ap-card-title mb-4">{editId ? "Correct & Resubmit" : "New Submission"}</h2>
+          {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
+          {editId && mine?.rejection_reason && (
+            <div className="mb-4"><Notice kind="error">Returned: {mine.rejection_reason}</Notice></div>
+          )}
           <div className="ap-form-grid">
             <LockedPeriod period={activePeriod} />
-
-            <Field label="Total Enrolled">
-              <NumberInput value={form.total_enrolled} onChange={set("total_enrolled")} />
-            </Field>
-            <Field label="Male Count">
-              <NumberInput value={form.male_count} onChange={set("male_count")} />
-            </Field>
-            <Field label="Female Count" hint={!sexOk && form.total_enrolled !== "" ? `Male + female is ${n(form.male_count) + n(form.female_count)}, but the total is ${total}.` : null}>
-              <NumberInput value={form.female_count} onChange={set("female_count")} />
-            </Field>
-            <Field label="New Students" hint="Calculated from the year-level table below.">
-              <input className="ap-input" readOnly value={newTotal} aria-label="New students (calculated)" />
-            </Field>
-            <Field label="Old Students" className="span-2"
-              hint={!ageOk && form.total_enrolled !== "" ? `New + old is ${newTotal + oldTotal}, but the total is ${total}.` : "Calculated from the year-level table below."}>
-              <input className="ap-input" readOnly value={oldTotal} aria-label="Old students (calculated)" />
-            </Field>
-
             <div className="span-2">
               <p className="ap-label">New and old students per year level</p>
-              <div className="ap-table-wrap">
-                <table className="ap-table">
-                  <thead>
-                    <tr>
-                      <th className="py-3 px-4">Year level</th>
-                      <th className="py-3 px-4">New students</th>
-                      <th className="py-3 px-4">Old students</th>
-                      <th className="py-3 px-4">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ENROLLMENT_YEARS.map((y) => (
-                      <tr key={y}>
-                        <td className="py-2 px-4 strong">{yearLabel(y)}</td>
-                        <td className="py-2 px-4"><NumberInput value={form[`y${y}_new`]} onChange={set(`y${y}_new`)} aria-label={`${yearLabel(y)} new students`} /></td>
-                        <td className="py-2 px-4"><NumberInput value={form[`y${y}_old`]} onChange={set(`y${y}_old`)} aria-label={`${yearLabel(y)} old students`} /></td>
-                        <td className="py-2 px-4 strong">{n(form[`y${y}_new`]) + n(form[`y${y}_old`])}</td>
-                      </tr>
-                    ))}
-                    <tr>
-                      <td className="py-3 px-4 strong">All years</td>
-                      <td className="py-3 px-4 strong">{newTotal}</td>
-                      <td className="py-3 px-4 strong">{oldTotal}</td>
-                      <td className="py-3 px-4 strong">{newTotal + oldTotal}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              <EnrollmentGrid values={form} onChange={setCell} />
             </div>
-
             <Field label="Notes (optional)" className="span-2">
-              <TextArea value={form.notes} onChange={(e) => set("notes")(e.target.value)} placeholder="Add any notes here…" />
+              <TextArea value={form.notes} onChange={(e) => setCell("notes", e.target.value)} placeholder="Add any notes here…" />
             </Field>
           </div>
-
           <div className="ap-form-actions">
             <Button icon={Send} onClick={submit} disabled={!canSubmit}>
-              {busy ? "Saving…" : editId ? "Update & Resubmit" : "Submit Enrollment Data"}
+              {busy ? "Saving…" : editId ? "Resubmit to Dean" : "Submit Enrollment Data"}
             </Button>
-            <Button variant="ghost" icon={RefreshCw} onClick={reset}>Reset Form</Button>
+            <Button variant="ghost" icon={RefreshCw} onClick={editId ? reset : () => setForm(blank())}>
+              {editId ? "Cancel" : "Reset Form"}
+            </Button>
           </div>
-        </fieldset>
-      </Card>
+        </Card>
+      )}
+
+      {mine && editId !== mine.id && (
+        <Card>
+          <div className="flex items-start justify-between gap-4 flex-wrap mb-4">
+            <div>
+              <h2 className="ap-card-title">This period's submission</h2>
+              <p className="ap-card-sub">
+                {activePeriod.school_year.replace("-", "–")} · {activePeriod.semester} Semester · <StatusBadge status={mine.status} viewer="dh" />
+              </p>
+            </div>
+            {mine.status === "rejected" && <Button icon={Pencil} onClick={() => startEdit(mine)}>Correct &amp; Resubmit</Button>}
+          </div>
+          <div className="mb-4">
+            {mine.status === "rejected"
+              ? <Notice kind="error">Returned by your Dean or the VPAA: {mine.rejection_reason ?? "no reason given"}</Notice>
+              : <Notice kind="info">{mine.status === "approved" ? "Approved. This report is final and view-only." : "Submitted. It is view-only while it is being reviewed."}</Notice>}
+          </div>
+          <EnrollmentGrid values={mine} />
+          {mine.notes && <p className="ap-hint mt-3">Notes: {mine.notes}</p>}
+        </Card>
+      )}
 
       <Card>
         <h2 className="ap-card-title mb-4">Your enrollment reports</h2>
@@ -167,25 +127,17 @@ export default function DHEnrollment() {
           <div className="ap-table-wrap">
             <table className="ap-table">
               <thead>
-                <tr>
-                  {["Period", "Total", "Male / Female", "New / Old", "Status", "Action"].map((h) => (
-                    <th key={h} className="py-3 px-4">{h}</th>
-                  ))}
-                </tr>
+                <tr>{["Period", "Total Students", "New / Old", "Status"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {[...rows].sort((a, b) => b.id - a.id).map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.academic_period?.school_year?.replace("-", "–")} · {r.academic_period?.semester}</td>
                     <td className="py-3 px-4">{num(r.total_enrolled)}</td>
-                    <td className="py-3 px-4">{num(r.male_count)} / {num(r.female_count)}</td>
                     <td className="py-3 px-4">{num(r.new_students)} / {num(r.old_students)}</td>
                     <td className="py-3 px-4">
                       <StatusBadge status={r.status} viewer="dh" />
                       {r.status === "rejected" && <p className="ap-hint" style={{ color: "#9b1c40" }}>{r.rejection_reason}</p>}
-                    </td>
-                    <td className="py-3 px-4">
-                      {r.status === "rejected" && <Button small variant="ghost" onClick={() => startEdit(r)}>Edit</Button>}
                     </td>
                   </tr>
                 ))}

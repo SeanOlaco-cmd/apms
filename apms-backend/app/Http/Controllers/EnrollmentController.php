@@ -30,57 +30,36 @@ class EnrollmentController extends Controller
     private const YEAR_FIELDS = ['y1_new', 'y1_old', 'y2_new', 'y2_old', 'y3_new', 'y3_old', 'y4_new', 'y4_old'];
 
     /**
-     * Validates an enrollment payload and keeps its numbers consistent.
-     * When the year-level grid is sent, new_students / old_students are
-     * derived from it, so the totals can never disagree with the breakdown.
+     * Validates an enrollment payload. The Department Head only types the
+     * new and old students of each year level; the totals are worked out
+     * here, so they can never disagree with the breakdown.
      */
     private function checkedPayload(Request $request, ?EnrollmentData $existing = null): array
     {
         $req = $existing ? 'sometimes' : 'required';
         $rules = [
             'academic_period_id' => "{$req}|exists:academic_periods,id",
-            'total_enrolled' => "{$req}|integer|min:0",
-            'male_count' => "{$req}|integer|min:0",
-            'female_count' => "{$req}|integer|min:0",
-            'new_students' => 'nullable|integer|min:0',
-            'old_students' => 'nullable|integer|min:0',
             'notes' => 'nullable|string',
         ];
         foreach (self::YEAR_FIELDS as $field) {
-            $rules[$field] = 'nullable|integer|min:0';
+            $rules[$field] = "{$req}|integer|min:0|max:100000";
         }
         $request->validate($rules);
-
-        $total = (int) $request->input('total_enrolled', $existing->total_enrolled ?? 0);
-        $male = (int) $request->input('male_count', $existing->male_count ?? 0);
-        $female = (int) $request->input('female_count', $existing->female_count ?? 0);
-
-        if ($male + $female !== $total) {
-            throw ValidationException::withMessages(['male_count' => 'Male and female counts must add up to the total enrolled.']);
-        }
 
         $grid = [];
         foreach (self::YEAR_FIELDS as $field) {
             $grid[$field] = (int) $request->input($field, $existing->{$field} ?? 0);
         }
-        $hasGrid = collect(self::YEAR_FIELDS)->contains(fn($field) => $request->filled($field));
 
-        if ($hasGrid) {
-            $new = $grid['y1_new'] + $grid['y2_new'] + $grid['y3_new'] + $grid['y4_new'];
-            $old = $grid['y1_old'] + $grid['y2_old'] + $grid['y3_old'] + $grid['y4_old'];
-        } else {
-            $new = (int) $request->input('new_students', $existing->new_students ?? 0);
-            $old = (int) $request->input('old_students', $existing->old_students ?? 0);
-        }
+        $new = $grid['y1_new'] + $grid['y2_new'] + $grid['y3_new'] + $grid['y4_new'];
+        $old = $grid['y1_old'] + $grid['y2_old'] + $grid['y3_old'] + $grid['y4_old'];
 
-        if ($new + $old !== $total) {
-            throw ValidationException::withMessages(['new_students' => 'New and old students (per year level) must add up to the total enrolled.']);
+        if ($new + $old === 0) {
+            throw ValidationException::withMessages(['y1_new' => 'Enter the number of students for at least one year level.']);
         }
 
         $payload = [
-            'total_enrolled' => $total,
-            'male_count' => $male,
-            'female_count' => $female,
+            'total_enrolled' => $new + $old,
             'new_students' => $new,
             'old_students' => $old,
             'notes' => $request->input('notes', $existing->notes ?? null),
@@ -104,7 +83,7 @@ class EnrollmentController extends Controller
             ->where('academic_period_id', $data['academic_period_id'])->exists();
         if ($already) {
             throw ValidationException::withMessages([
-                'academic_period_id' => 'Your program already has an enrollment report for this period. If it was rejected, edit it from your submissions list.',
+                'academic_period_id' => 'Your program already has an enrollment report for this period. If it was returned, edit it from your submissions list.',
             ]);
         }
 
@@ -134,7 +113,7 @@ class EnrollmentController extends Controller
     {
         $user = $request->user();
         abort_unless($enrollment->submitted_by === $user->id, 403, 'Not your submission.');
-        abort_unless($enrollment->status === 'rejected', 403, 'Locked — cannot edit once submitted. Wait for Dean review; you can only edit after a rejection.');
+        abort_unless($enrollment->status === 'rejected', 403, 'Locked — cannot edit once submitted. You can only edit it after it is returned to you.');
 
         $data = $this->checkedPayload($request, $enrollment);
 
@@ -147,6 +126,13 @@ class EnrollmentController extends Controller
             'vpaa_approved_by' => null,
             'vpaa_approved_at' => null,
         ]);
+
+        User::where('role', 'dean')->where('school_id', $user->school_id)->pluck('id')->each(fn ($id) => $this->notify(
+            $id,
+            'Enrollment report resubmitted',
+            "{$user->name} corrected and resubmitted an enrollment report for your review.",
+            ['category' => 'enrollment', 'record_id' => $enrollment->id]
+        ));
 
         return response()->json($enrollment->load(['school', 'program', 'academicPeriod']));
     }
@@ -161,7 +147,7 @@ class EnrollmentController extends Controller
         $request->validate([
             'status' => 'required|in:dean_approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $enrollment->update([
             'status' => $request->status,
@@ -183,8 +169,8 @@ class EnrollmentController extends Controller
         } else {
             $this->notify(
                 $enrollment->submitted_by,
-                'Enrollment submission rejected',
-                "Your Enrollment submission from {$submittedDate} was rejected by Dean {$user->name}: {$request->rejection_reason}",
+                'Enrollment submission returned',
+                "Your Enrollment submission from {$submittedDate} was returned by Dean {$user->name}: {$request->rejection_reason}",
                 ['category' => 'enrollment', 'record_id' => $enrollment->id]
             );
         }
@@ -202,7 +188,7 @@ class EnrollmentController extends Controller
         $request->validate([
             'status' => 'required|in:approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $deanId = $enrollment->approved_by; // whoever approved it at the Dean stage
 

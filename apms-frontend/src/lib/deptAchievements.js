@@ -52,3 +52,20 @@ export function payloadFromValues(module, values) {
 // Required fields still empty -> disables the submit button.
 export const missingRequired = (module, values) =>
   (module?.fields ?? []).some((f) => f.required && String(values[f.key] ?? "").trim() === "");
+
+// ---- Several names per submission ----
+// "Shared" fields (event name, date, placement, notes …) are typed once for the
+// whole submission; the rest (name, program, level …) are typed per person.
+export const isShared = (field) => !!field.shared || field.key === "notes";
+export const sharedFields = (module) => (module?.fields ?? []).filter(isShared);
+export const personFields = (module) => (module?.fields ?? []).filter((f) => !isShared(f));
+
+const blankFor = (fields) => Object.fromEntries(fields.map((f) => [f.key, ""]));
+export const blankShared = (module) => blankFor(sharedFields(module));
+export const blankPerson = (module) => blankFor(personFields(module));
+
+// Same conversion as payloadFromValues, for just some of the fields.
+export const payloadFor = (fields, values) => payloadFromValues({ fields }, values);
+
+export const missingIn = (fields, values) =>
+  fields.some((f) => f.required && String(values[f.key] ?? "").trim() === "");

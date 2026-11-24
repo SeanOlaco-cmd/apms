@@ -19,14 +19,12 @@ class AcademicPeriodController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'school_year' => ['required', 'string', 'regex:/^\d{4}-\d{4}$/'],
+            'school_year' => ['required', 'string', 'regex:/^\d{4}-\d{4}$/', $this->consecutiveYears()],
             'semester' => ['required', Rule::in(['1st', '2nd', 'Summer'])],
-            'start_date' => ['nullable', 'date'],
-            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['required', 'date'],
+            'end_date' => ['required', 'date', 'after:start_date'],
             'is_active' => ['boolean'],
-        ], [
-            'school_year.regex' => 'School year must look like 2026-2027.',
-        ]);
+        ], $this->messages());
 
         // One school year may only have one of each semester.
         $exists = AcademicPeriod::where('school_year', $validated['school_year'])
@@ -61,14 +59,22 @@ class AcademicPeriodController extends Controller
     public function update(Request $request, AcademicPeriod $academicPeriod)
     {
         $validated = $request->validate([
-            'school_year' => ['sometimes', 'string', 'regex:/^\d{4}-\d{4}$/'],
+            'school_year' => ['sometimes', 'string', 'regex:/^\d{4}-\d{4}$/', $this->consecutiveYears()],
             'semester' => ['sometimes', Rule::in(['1st', '2nd', 'Summer'])],
-            'start_date' => ['sometimes', 'nullable', 'date'],
-            'end_date' => ['sometimes', 'nullable', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['sometimes', 'required', 'date'],
+            'end_date' => ['sometimes', 'required', 'date', 'after:start_date'],
             'is_active' => ['sometimes', 'boolean'],
-        ], [
-            'school_year.regex' => 'School year must look like 2026-2027.',
-        ]);
+        ], $this->messages());
+
+        // Dates are required now; an old period without them must get both when edited.
+        $start = $validated['start_date'] ?? $academicPeriod->start_date;
+        $end = $validated['end_date'] ?? $academicPeriod->end_date;
+        if ((! $start || ! $end) && ! (count($validated) === 1 && isset($validated['is_active']))) {
+            return response()->json([
+                'message' => 'Please set both the start date and the end date.',
+                'errors' => ['start_date' => ['Please set both the start date and the end date.']],
+            ], 422);
+        }
 
         // Check the RESULTING pair (existing values merged with whatever
         // was actually submitted) against every other row — not just
@@ -134,6 +140,27 @@ class AcademicPeriodController extends Controller
         $academicPeriod->delete();
 
         return response()->json(['message' => 'Deleted successfully']);
+    }
+
+    // "2026-2027" is fine, "2026-2029" is not.
+    private function consecutiveYears(): \Closure
+    {
+        return function (string $attribute, $value, \Closure $fail) {
+            [$a, $b] = array_map('intval', explode('-', (string) $value) + [0, 0]);
+            if ($b !== $a + 1) {
+                $fail('The school year must be two years in a row, like 2026-2027.');
+            }
+        };
+    }
+
+    private function messages(): array
+    {
+        return [
+            'school_year.regex' => 'School year must look like 2026-2027.',
+            'start_date.required' => 'The start date is required.',
+            'end_date.required' => 'The end date is required.',
+            'end_date.after' => 'The end date must be after the start date.',
+        ];
     }
 
     /**

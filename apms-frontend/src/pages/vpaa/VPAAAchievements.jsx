@@ -10,7 +10,7 @@ const STATUS_PILLS = [
   { value: "all", label: "All status" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
-  { value: "rejected", label: "Rejected" },
+  { value: "rejected", label: "Returned" },
 ];
 
 // "Level 3 · BSIT · 3rd Year" — every filled field of the record except name and notes.

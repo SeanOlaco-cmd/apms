@@ -11,6 +11,7 @@ import SystemAdminLayout from './layouts/SystemAdminLayout'
 
 import PresidentOverview from './pages/president/PresidentOverview'
 import PresidentReports from './pages/president/PresidentReports'
+import PresidentPrint from './pages/president/PresidentPrint'
 
 import DHOverview from './pages/dh/DHOverview'
 import DHEnrollment from './pages/dh/DHEnrollment'
@@ -47,6 +48,7 @@ function App() {
       }>
         <Route index element={<PresidentOverview />} />
         <Route path="reports" element={<PresidentReports />} />
+        <Route path="print" element={<PresidentPrint />} />
         <Route path="change-password" element={<ChangePassword />} />
       </Route>
 

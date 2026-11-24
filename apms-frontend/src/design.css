@@ -262,3 +262,78 @@
 .ap-input-icon > svg { position: absolute; left: 0.95rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
 .ap-input-icon .ap-input { padding-left: 2.7rem; }
 .ap-input-icon button { position: absolute; right: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+/* ---------- Revision Nov 2026: profile, menus, notifications ---------- */
+.ap-modal-wide { max-width: 36rem; max-height: 90vh; overflow-y: auto; }
+.ap-modal-section { border-top: 1px solid var(--line, rgba(148, 163, 184, 0.25)); padding-top: 1.1rem; margin-top: 1.1rem; }
+.ap-modal-section:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.ap-section-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.6rem; }
+.ap-seg { display: inline-flex; border-radius: 0.75rem; overflow: hidden; border: 1px solid var(--line, rgba(148, 163, 184, 0.35)); }
+.ap-seg button { padding: 0.45rem 0.9rem; font-size: 0.85rem; font-weight: 600; color: var(--ink-2); background: transparent; }
+.ap-seg button[aria-pressed="true"] { background: var(--crimson); color: #fff; }
+.ap-menu { position: absolute; right: 0; margin-top: 0.5rem; width: 17rem; background: var(--card); border-radius: 1rem; box-shadow: var(--shadow-side); z-index: 50; overflow: hidden; }
+.ap-menu-head { padding: 1rem; border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.25)); }
+.ap-menu-item { width: 100%; text-align: left; padding: 0.6rem 0.9rem; border-radius: 0.6rem; font-size: 0.9rem; color: var(--ink-2); display: flex; align-items: center; gap: 0.6rem; }
+.ap-menu-item:hover { background: var(--canvas); }
+.ap-menu-item.danger { color: #c0262d; }
+.ap-toast { position: fixed; top: 5.5rem; right: 1.25rem; width: min(24rem, calc(100vw - 2rem)); background: var(--card); border-radius: 1.1rem; box-shadow: var(--shadow-side); z-index: 70; padding: 1rem 1.1rem; border-left: 4px solid var(--crimson); }
+.ap-notif-panel { position: absolute; right: 0; margin-top: 0.5rem; width: min(24rem, calc(100vw - 2rem)); background: var(--card); border-radius: 1rem; box-shadow: var(--shadow-side); z-index: 50; max-height: 28rem; display: flex; flex-direction: column; overflow: hidden; }
+.ap-notif-item { width: 100%; text-align: left; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line, rgba(148, 163, 184, 0.18)); }
+.ap-notif-item.unread { background: color-mix(in srgb, var(--crimson) 8%, transparent); }
+.ap-bell { position: relative; width: 2.5rem; height: 2.5rem; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: var(--ink-2); }
+.ap-bell:hover { background: var(--card); }
+.ap-bell-count { position: absolute; top: -2px; right: -2px; background: #c0262d; color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.ap-readonly-value { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+/* Year selector: group headings follow the light/dark theme */
+.ap-ay select optgroup { background: var(--tile); color: var(--muted); font-weight: 800; font-style: normal; }
+.ap-ay select option { background: var(--card); color: var(--ink); font-weight: 600; }
+/* ---------- President: pie chart ---------- */
+.ap-pie { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
+.ap-pie svg { flex: none; }
+.ap-pie-legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; flex: 1 1 16rem; }
+.ap-pie-legend li { display: grid; grid-template-columns: 0.9rem minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--ink-2); }
+.ap-pie-legend i { width: 0.9rem; height: 0.9rem; border-radius: 0.25rem; }
+.ap-pie-name strong { color: var(--ink); }
+.ap-pie-value { font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ap-pie-value span { font-weight: 600; color: var(--muted); }
+
+/* ---------- President: printed report ---------- */
+.print-only { display: none; }
+.ap-print-head { padding: 0.25rem 0.25rem 0; }
+.ap-print-section > * + * { margin-top: 1.25rem; }
+.ap-print-section { margin-top: 2rem; }
+.ap-dept-head { padding: 0 0.25rem; }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body, .ap-canvas { background: #fff !important; }
+  .ap-header, .ap-sidebar, .ap-topline, .ap-toolbar, .ap-ay, .ap-toast, .ap-notif-panel, .ap-menu, .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .ap-layout { display: block; padding: 0; max-width: none; }
+  .ap-content > * + * { margin-top: 0.8rem; }
+  .ap-card { box-shadow: none; border: 1px solid #dde5e8; border-radius: 0.8rem; padding: 1rem; break-inside: avoid; }
+  .ap-tile { box-shadow: none; }
+  .ap-table-wrap { overflow: visible; }
+  .ap-table { font-size: 0.78rem; }
+  .ap-table tr { break-inside: avoid; }
+  .ap-print-section { margin-top: 0; }
+  .ap-print-section.page-break { break-before: page; }
+  .ap-print-section > * + * { margin-top: 0.8rem; }
+}
+
+/* ---------- President: presentation ---------- */
+.ap-present { position: fixed; inset: 0; z-index: 100; background: var(--canvas); display: flex; flex-direction: column; }
+.ap-present-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.2rem 2.5rem; background: var(--header); }
+.ap-present-title { font-size: 2.1rem; font-weight: 800; color: var(--ink); line-height: 1.15; }
+.ap-present-body { flex: 1; overflow-y: auto; padding: 1.75rem 2.5rem; }
+.ap-present-body > * + * { margin-top: 1.25rem; }
+.ap-present-body .ap-tile-value { font-size: 2.6rem; }
+.ap-present-body .ap-table { font-size: 0.98rem; }
+.ap-present-foot { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.9rem 2.5rem; background: var(--header); }
+.ap-present-dots { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; justify-content: center; color: var(--muted); font-weight: 700; font-size: 0.85rem; }
+.ap-present-dots button { width: 0.6rem; height: 0.6rem; border-radius: 999px; background: var(--field-line); border: 0; cursor: pointer; }
+.ap-present-dots button.on { background: var(--crimson); width: 1.4rem; }
+.ap-present-dots span { margin-left: 0.6rem; }
+.ap-present-cover { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.6rem; }
+.ap-present-cover h2 { font-size: 3rem; font-weight: 800; color: var(--ink); line-height: 1.1; }
+.ap-present-cover p { font-size: 1.3rem; color: var(--ink-2); }

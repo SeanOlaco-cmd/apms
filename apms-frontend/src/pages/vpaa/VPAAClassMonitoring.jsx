@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
-import { Ban, ClipboardList, Clock, RefreshCw, Save, UserX } from "lucide-react";
+import { RefreshCw, Save } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
 import { SECTIONS, VERDICTS, labelOf, programChip } from "../../lib/academic";
-import { formatDate, num } from "../../lib/format";
+import { formatDate } from "../../lib/format";
+import ClassMonitoringAnalytics from "../../components/ClassMonitoringAnalytics";
 import {
   Button, Card, Empty, Field, Loading, LockedPeriod, Notice, NumberInput, PageHeader, Pills, SearchBox,
-  SelectInput, TextArea, TextInput, Tile, TileGrid,
+  SelectInput, TextArea, TextInput,
 } from "../../components/ui";
 
 // Local date as YYYY-MM-DD (not UTC, so mornings in Manila don't show yesterday).
@@ -27,8 +28,10 @@ const badgeOf = (v) => VERDICTS.find((x) => x.value === v)?.badge ?? "b-neutral"
 export default function VPAAClassMonitoring() {
   const { schools, schoolPrograms, activePeriod, inYear } = useAcademic();
   const { data, loading, reload } = useApi("/class-monitoring-logs");
+  const faculty = useApi("/employees");
   const [form, setForm] = useState(blank());
   const [editId, setEditId] = useState(null);
+  const [originalName, setOriginalName] = useState("");
   const [query, setQuery] = useState("");
   const [verdictFilter, setVerdictFilter] = useState("all");
   const [busy, setBusy] = useState(false);
@@ -36,14 +39,25 @@ export default function VPAAClassMonitoring() {
   const [success, setSuccess] = useState("");
 
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
-  const setSchool = (value) => setForm((f) => ({ ...f, school_id: value, program_id: "" }));
+  const setSchool = (value) => setForm((f) => ({ ...f, school_id: value, program_id: "", instructor_name: "" }));
+  const setProgram = (value) => setForm((f) => ({ ...f, program_id: value, instructor_name: "" }));
   const programs = form.school_id ? schoolPrograms(Number(form.school_id)) : [];
+
+  // Instructors to pick from: faculty the VPAA approved for the chosen school and program.
+  const instructors = useMemo(() => {
+    if (!form.school_id || !form.program_id) return [];
+    const names = faculty.data
+      .filter((e) => e.status === "approved" && String(e.school_id) === form.school_id && String(e.program_id) === form.program_id)
+      .map((e) => e.employee_name.trim());
+    if (form.instructor_name && !names.some((x) => x.toLowerCase() === form.instructor_name.toLowerCase())) names.push(form.instructor_name);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+  }, [faculty.data, form.school_id, form.program_id, form.instructor_name]);
   const early = form.verdict === "early_dismissal";
 
   const canSave = !busy && form.school_id && form.program_id && form.instructor_name.trim() && form.subject_code.trim()
     && form.section && form.verdict && form.monitored_on && (!early || Number(form.minutes_early) > 0);
 
-  const reset = () => { setForm(blank()); setEditId(null); setError(""); };
+  const reset = () => { setForm(blank()); setEditId(null); setOriginalName(""); setError(""); };
 
   const save = async () => {
     setBusy(true); setError(""); setSuccess("");
@@ -55,7 +69,11 @@ export default function VPAAClassMonitoring() {
     };
     try {
       if (editId) {
-        await api.put(`/class-monitoring-logs/${editId}`, payload);
+        // An older entry may have a typed-in name that is not in the faculty list.
+        // Leave the name out unless it was changed, so the rest can still be edited.
+        const body = { ...payload };
+        if (body.instructor_name === originalName) delete body.instructor_name;
+        await api.put(`/class-monitoring-logs/${editId}`, body);
         setSuccess("Class monitoring entry updated.");
       } else {
         await api.post("/class-monitoring-logs", { ...payload, academic_period_id: activePeriod?.id });
@@ -71,7 +89,7 @@ export default function VPAAClassMonitoring() {
   };
 
   const edit = (r) => {
-    setEditId(r.id); setSuccess(""); setError("");
+    setEditId(r.id); setOriginalName(r.instructor_name); setSuccess(""); setError("");
     setForm({
       monitored_on: (r.monitored_on ?? "").slice(0, 10), school_id: String(r.school_id), program_id: String(r.program_id),
       instructor_name: r.instructor_name, subject_code: r.subject_code, section: r.section, verdict: r.verdict,
@@ -91,8 +109,6 @@ export default function VPAAClassMonitoring() {
   };
 
   const inScope = useMemo(() => data.filter(inYear), [data, inYear]);
-  const count = (v) => inScope.filter((r) => r.verdict === v).length;
-  const lostMinutes = inScope.filter((r) => r.verdict === "early_dismissal").reduce((s, r) => s + Number(r.minutes_early || 0), 0);
 
   const needle = query.trim().toLowerCase();
   const rows = inScope
@@ -122,12 +138,15 @@ export default function VPAAClassMonitoring() {
               options={schools.map((s) => ({ value: String(s.id), label: s.code }))} />
           </Field>
           <Field label="Program">
-            <SelectInput value={form.program_id} onChange={set("program_id")} disabled={!form.school_id}
+            <SelectInput value={form.program_id} onChange={setProgram} disabled={!form.school_id}
               placeholder={form.school_id ? "Select program…" : "Select a school first"}
               options={programs.map((p) => ({ value: String(p.id), label: programChip(p) }))} />
           </Field>
           <Field label="Instructor name" className="span-2">
-            <TextInput value={form.instructor_name} onChange={(e) => set("instructor_name")(e.target.value)} placeholder="Enter instructor name…" />
+            <SelectInput value={form.instructor_name} onChange={set("instructor_name")} options={instructors}
+              disabled={!form.program_id || instructors.length === 0}
+              placeholder={!form.program_id ? "Select a program first" : faculty.loading ? "Loading faculty…"
+                : instructors.length === 0 ? "No approved faculty for this program yet" : "Select instructor…"} />
           </Field>
           <Field label="Subject code">
             <TextInput value={form.subject_code} onChange={(e) => set("subject_code")(e.target.value)} placeholder="e.g. IT 101" />
@@ -153,14 +172,7 @@ export default function VPAAClassMonitoring() {
         </div>
       </Card>
 
-      <Card>
-        <TileGrid min="10rem">
-          <Tile icon={ClipboardList} tone="blue" label="Entries" value={num(inScope.length)} note="this academic year" />
-          <Tile icon={Ban} tone="red" label="Cancelled" value={num(count("cancelled_by_instructor"))} note="by the instructor" />
-          <Tile icon={Clock} tone="orange" label="Early dismissals" value={num(count("early_dismissal"))} note={`${num(lostMinutes)} min lost`} />
-          <Tile icon={UserX} tone="lavender" label="Unavailable" value={num(count("instructor_unavailable"))} note="instructor absent" />
-        </TileGrid>
-      </Card>
+      <ClassMonitoringAnalytics logs={inScope} schools={schools} />
 
       <div className="ap-toolbar">
         <SearchBox value={query} onChange={setQuery} placeholder="Search instructor or subject…" />

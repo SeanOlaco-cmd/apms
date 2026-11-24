@@ -1,22 +1,22 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, ArrowRight, RefreshCw, User, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, RefreshCw, UserCheck, UserMinus, UserPlus, Users } from "lucide-react";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
 import { countTypes } from "../../components/RetentionTiles";
 import { formatDate, latestBy, num, pct } from "../../lib/format";
 import {
-  Card, Empty, Loading, PageHeader, SearchBox, SectionTitle, Tile, TileGrid, TypeBadge,
+  Card, Empty, Loading, Notice, PageHeader, SearchBox, SectionTitle, Tile, TileGrid, TypeBadge,
 } from "../../components/ui";
 
 export default function DHOverview() {
   const navigate = useNavigate();
-  const { inYear } = useAcademic();
+  const { inYear, activePeriod } = useAcademic();
   const enr = useApi("/enrollment");
   const recs = useApi("/retention-records");
   const [query, setQuery] = useState("");
 
-    // Rejected reports don't count anywhere on the overview — they are sent
+  // Returned reports don't count anywhere on the overview — they are sent
   // back for correction, so their numbers aren't valid yet.
   const valid = enr.data.filter((r) => r.status !== "rejected");
 
@@ -30,7 +30,7 @@ export default function DHOverview() {
     : null;
   const total = Number(current?.total_enrolled ?? 0);
 
-    // Same rule for retention: skip records whose report was rejected.
+  // Same rule for retention: skip records whose report was returned.
   const records = recs.data.filter((r) => inYear(r) && r.report?.status !== "rejected");
   const c = countTypes(records);
   const needle = query.trim().toLowerCase();
@@ -47,6 +47,12 @@ export default function DHOverview() {
       <PageHeader eyebrow="Department Head Dashboard" title="Department Overview"
         subtitle="Monitor student enrollment and retention performance for your department." />
 
+      <Notice kind={activePeriod ? "info" : "error"}>
+        {activePeriod
+          ? <>Current period: <strong>{activePeriod.school_year.replace("-", "–")} · {activePeriod.semester === "Summer" ? "Summer" : `${activePeriod.semester} Semester`}</strong>. New reports are filed under this period.</>
+          : "There is no active academic period yet. Ask the System Admin to set one."}
+      </Notice>
+
       <Card>
         <SectionTitle icon={Users} tone="green" title="Enrollment Data" subtitle="Total number of enrollees in your department." />
         {enr.loading ? <Loading /> : (
@@ -54,8 +60,6 @@ export default function DHOverview() {
             <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(total)}
               note={growth === null ? "No previous term to compare" : `${growth >= 0 ? "▲ +" : "▼ "}${growth}% vs. last term`}
               noteClass={growth !== null && growth >= 0 ? "up" : ""} />
-            <Tile icon={User} tone="blue" label="Male" value={num(current?.male_count)} note={note(current?.male_count)} />
-            <Tile icon={User} tone="pink" label="Female" value={num(current?.female_count)} note={note(current?.female_count)} />
             <Tile icon={UserPlus} tone="green" label="New Students" value={num(current?.new_students)} note={note(current?.new_students)} />
             <Tile icon={UserCheck} tone="orange" label="Old Students" value={num(current?.old_students)} note={note(current?.old_students)} />
           </TileGrid>

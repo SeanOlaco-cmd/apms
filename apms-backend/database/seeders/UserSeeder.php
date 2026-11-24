@@ -2,105 +2,74 @@
 
 namespace Database\Seeders;
 
+use App\Models\Program;
+use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use App\Models\User;
-use App\Models\Program;
 
+/**
+ * Starting accounts. People log in with the USERNAME. The names are
+ * examples; change them in User Management to the real people.
+ * Every account must change its password on first login.
+ */
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        // College President
-        User::create([
-            'name' => 'College President',
-            'email' => 'president@cct.edu.ph',
-            'password' => Hash::make('cct@president2026'),
-            'role' => 'president',
-            'school_id' => null,
-            'program_id' => null,
-            'is_active' => true,
-        ]);
+        $add = function (array $a) {
+            User::updateOrCreate(['username' => $a['username']], [
+                'name' => $a['name'],
+                'email' => $a['email'] ?? null,
+                'password' => Hash::make($a['password']),
+                'role' => $a['role'],
+                'school_id' => $a['school_id'] ?? null,
+                'program_id' => $a['program_id'] ?? null,
+                'is_active' => true,
+                'is_primary_admin' => $a['is_primary_admin'] ?? false,
+                'must_change_password' => true,
+            ]);
+        };
 
-        // Deans
+        // The original System Admin. Never listed in User Management.
+        $add(['name' => 'System Administrator', 'username' => 'sysadmin', 'password' => 'cct@sysadmin2026', 'role' => 'system_admin', 'is_primary_admin' => true]);
+
+        $add(['name' => 'Dr. Ramon B. Villanueva', 'username' => 'president', 'password' => 'cct@president2026', 'role' => 'president']);
+        $add(['name' => 'Dr. Cecilia M. Ramos', 'username' => 'vpaa', 'password' => 'cct@vpaa2026', 'role' => 'vpaa']);
+
         $deans = [
-            ['name' => 'Dean of SCS', 'email' => 'dean.scs@cct.edu.ph', 'password' => 'cct@scs2026', 'school_id' => 1],
-            ['name' => 'Dean of SED', 'email' => 'dean.sed@cct.edu.ph', 'password' => 'cct@sed2026', 'school_id' => 2],
-            ['name' => 'Dean of SHTM', 'email' => 'dean.shtm@cct.edu.ph', 'password' => 'cct@shtm2026', 'school_id' => 3],
-            ['name' => 'Dean of SAS', 'email' => 'dean.sas@cct.edu.ph', 'password' => 'cct@sas2026', 'school_id' => 4],
-            ['name' => 'Dean of SBM', 'email' => 'dean.sbm@cct.edu.ph', 'password' => 'cct@sbm2026', 'school_id' => 6],
+            ['Dr. Antonio L. Reyes', 'dean.scs', 'cct@scs2026', 1],
+            ['Dr. Lorna P. Mendoza', 'dean.sed', 'cct@sed2026', 2],
+            ['Dr. Victor S. Aquino', 'dean.shtm', 'cct@shtm2026', 3],
+            ['Dr. Teresa G. Bautista', 'dean.sas', 'cct@sas2026', 4],
+            ['Dr. Ernesto D. Castillo', 'dean.sbm', 'cct@sbm2026', 6],
         ];
-
-        foreach ($deans as $dean) {
-            User::create([
-                'name' => $dean['name'],
-                'email' => $dean['email'],
-                'password' => Hash::make($dean['password']),
-                'role' => 'dean',
-                'school_id' => $dean['school_id'],
-                'program_id' => null,
-                'is_active' => true,
-            ]);
+        foreach ($deans as [$name, $username, $password, $schoolId]) {
+            $add(['name' => $name, 'username' => $username, 'password' => $password, 'role' => 'dean', 'school_id' => $schoolId]);
         }
 
-        // VPAA
-        User::create([
-            'name' => 'Vice President Academic Affairs',
-            'email' => 'vpaa@cct.edu.ph',
-            'password' => Hash::make('cct@vpaa2026'),
-            'role' => 'vpaa',
-            'school_id' => null,
-            'program_id' => null,
-            'is_active' => true,
-        ]);
-
-        // System Admin
-        User::create([
-            'name' => 'System Administrator',
-            'email' => 'sysadmin@cct.edu.ph',
-            'password' => Hash::make('cct@sysadmin2026'),
-            'role' => 'system_admin',
-            'school_id' => null,
-            'program_id' => null,
-            'is_active' => true,
-        ]);
-
-        // Department Heads / Program Coordinators — returning per presidential
-        // decree. Looked up by program CODE, not hardcoded ID, since program
-        // IDs can drift between environments (learned that the hard way once
-        // already on this project).
-        $deptHeads = [
-            ['name' => 'DH - BSCS', 'email' => 'dh.bscs@cct.edu.ph', 'password' => 'cct@bscs2026', 'school_id' => 1, 'program_code' => 'BSCS'],
-            ['name' => 'DH - BSIT', 'email' => 'dh.bsit@cct.edu.ph', 'password' => 'cct@bsit2026', 'school_id' => 1, 'program_code' => 'BSIT'],
-            ['name' => 'DH - BSED English', 'email' => 'dh.bsed.eng@cct.edu.ph', 'password' => 'cct@bsedeng2026', 'school_id' => 2, 'program_code' => 'BSED-ENG'],
-            ['name' => 'DH - BSED Filipino', 'email' => 'dh.bsed.fil@cct.edu.ph', 'password' => 'cct@bsedfil2026', 'school_id' => 2, 'program_code' => 'BSED-FIL'],
-            ['name' => 'DH - BSED Math', 'email' => 'dh.bsed.math@cct.edu.ph', 'password' => 'cct@bsedmath2026', 'school_id' => 2, 'program_code' => 'BSED-MATH'],
-            ['name' => 'DH - BSED Social Studies', 'email' => 'dh.bsed.ss@cct.edu.ph', 'password' => 'cct@bsedss2026', 'school_id' => 2, 'program_code' => 'BSED-SS'],
-            ['name' => 'DH - BSHM', 'email' => 'dh.bshm@cct.edu.ph', 'password' => 'cct@bshm2026', 'school_id' => 3, 'program_code' => 'BSHM'],
-            ['name' => 'DH - BSTM', 'email' => 'dh.bstm@cct.edu.ph', 'password' => 'cct@bstm2026', 'school_id' => 3, 'program_code' => 'BSTM'],
-            ['name' => 'DH - BSBA Marketing', 'email' => 'dh.bsba.mm@cct.edu.ph', 'password' => 'cct@bsbamm2026', 'school_id' => 6, 'program_code' => 'BSBA-MM'],
-            ['name' => 'DH - BSBA HRDM', 'email' => 'dh.bsba.hrdm@cct.edu.ph', 'password' => 'cct@bsbahrdm2026', 'school_id' => 6, 'program_code' => 'BSBA-HRDM'],
-            ['name' => 'DH - BSOA', 'email' => 'dh.bsoa@cct.edu.ph', 'password' => 'cct@bsoa2026', 'school_id' => 6, 'program_code' => 'BSOA'],
+        // Department Heads, looked up by program CODE (IDs can differ between installs).
+        $heads = [
+            ['Mark Anthony R. Santos', 'dh.bscs', 'cct@bscs2026', 1, 'BSCS'],
+            ['Jennifer C. Dela Cruz', 'dh.bsit', 'cct@bsit2026', 1, 'BSIT'],
+            ['Angelica M. Navarro', 'dh.bsed.eng', 'cct@bsedeng2026', 2, 'BSED-ENG'],
+            ['Rodel P. Manalo', 'dh.bsed.fil', 'cct@bsedfil2026', 2, 'BSED-FIL'],
+            ['Kristine V. Domingo', 'dh.bsed.math', 'cct@bsedmath2026', 2, 'BSED-MATH'],
+            ['Paolo J. Hernandez', 'dh.bsed.ss', 'cct@bsedss2026', 2, 'BSED-SS'],
+            ['Patricia L. Garcia', 'dh.bshm', 'cct@bshm2026', 3, 'BSHM'],
+            ['Joseph E. Flores', 'dh.bstm', 'cct@bstm2026', 3, 'BSTM'],
+            ['Carmela T. Robles', 'dh.bsba.mm', 'cct@bsbamm2026', 6, 'BSBA-MM'],
+            ['Francis A. Gonzales', 'dh.bsba.hrdm', 'cct@bsbahrdm2026', 6, 'BSBA-HRDM'],
+            ['Rowena S. Valdez', 'dh.bsoa', 'cct@bsoa2026', 6, 'BSOA'],
         ];
-
-        foreach ($deptHeads as $dh) {
-            $program = Program::where('code', $dh['program_code'])->first();
-
-            User::create([
-                'name' => $dh['name'],
-                'email' => $dh['email'],
-                'password' => Hash::make($dh['password']),
+        foreach ($heads as [$name, $username, $password, $schoolId, $code]) {
+            $add([
+                'name' => $name,
+                'username' => $username,
+                'password' => $password,
                 'role' => 'department_head',
-                'school_id' => $dh['school_id'],
-                'program_id' => $program?->id, // null if the code doesn't match — check ProgramSeeder if so
-                'is_active' => true,
+                'school_id' => $schoolId,
+                'program_id' => Program::where('code', $code)->value('id'),
             ]);
         }
-
-        // NOTE: SAS (BS Psychology, BS Social Work) and SPES don't have DH
-        // accounts here — the original 11 never covered them either, since
-        // those programs were still TBD when this list was first written.
-        // If you want DH coverage for SAS/SPES now that those programs are
-        // confirmed, that's a follow-up addition, not part of this revert.
     }
 }

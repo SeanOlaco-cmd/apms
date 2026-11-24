@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { FACULTY_DEGREES, FACULTY_POSITIONS, FACULTY_TYPES, labelOf, programChip } from "../../lib/academic";
+import { FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programChip } from "../../lib/academic";
 import { formatDate } from "../../lib/format";
 import RowReview from "../../components/RowReview";
 import { Card, Empty, Loading, Notice, PageHeader, Pills, SearchBox, StatusBadge } from "../../components/ui";
@@ -10,7 +10,7 @@ const STATUS_PILLS = [
   { value: "all", label: "All status" },
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
-  { value: "rejected", label: "Rejected" },
+  { value: "rejected", label: "Returned" },
 ];
 
 // VPAA: approve the faculty employment records the Deans submitted.
@@ -72,7 +72,7 @@ export default function VPAAFaculty() {
                     <td className="py-3 px-4">{r.program ? programChip(r.program) : "—"}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_TYPES, r.employment_type)}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_POSITIONS, r.position)}</td>
-                    <td className="py-3 px-4">{labelOf(FACULTY_DEGREES, r.highest_education)}</td>
+                    <td className="py-3 px-4">{degreeText(r)}</td>
                     <td className="py-3 px-4">{formatDate(r.created_at)}</td>
                     <td className="py-3 px-4">
                       <StatusBadge status={r.status} viewer="vpaa" flow="dean" />

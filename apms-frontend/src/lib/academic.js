@@ -38,6 +38,22 @@ export const FACULTY_DEGREES = [
   { value: "doctorate", label: "Doctorate" },
 ];
 
+// A higher degree the faculty member is currently taking.
+export const PURSUING_DEGREES = [
+  { value: "masters", label: "Taking Masteral" },
+  { value: "doctorate", label: "Taking Doctorate" },
+];
+const DEGREE_RANK = { bachelors: 1, masters: 2, doctorate: 3 };
+// Only degrees higher than the one already finished.
+export const pursuingOptions = (finished) =>
+  PURSUING_DEGREES.filter((d) => !finished || DEGREE_RANK[d.value] > DEGREE_RANK[finished]);
+// "Masteral · taking Doctorate"
+export const degreeText = (r) => {
+  const done = FACULTY_DEGREES.find((d) => d.value === r?.highest_education)?.label ?? "—";
+  const taking = { masters: "Masteral", doctorate: "Doctorate" }[r?.pursuing_degree];
+  return taking ? `${done} · taking ${taking}` : done;
+};
+
 export const VERDICTS = [
   { value: "complied", label: "Class conducted as scheduled", badge: "b-approved" },
   { value: "cancelled_by_instructor", label: "Class cancelled by instructor", badge: "b-rejected" },
@@ -74,7 +90,7 @@ export function schoolYearRanges(count = 9) {
 // (DH → Dean → VPAA) and "dean" for Dean-submitted records (Dean → VPAA).
 export function statusMeta(status, { viewer = "dh", flow = "three" } = {}) {
   if (status === "approved") return ["Approved", "b-approved"];
-  if (status === "rejected") return ["Rejected", "b-rejected"];
+  if (status === "rejected") return ["Returned", "b-rejected"];
   if (flow === "dean" || status === "dean_approved") {
     return viewer === "vpaa" ? ["Pending", "b-pending"] : ["Awaiting VPAA", "b-awaiting"];
   }

@@ -18,6 +18,7 @@ class Employee extends Model
         'employment_type',
         'date_hired',
         'highest_education',
+        'pursuing_degree',
         'submitted_by',
         'status',
         'rejection_reason',

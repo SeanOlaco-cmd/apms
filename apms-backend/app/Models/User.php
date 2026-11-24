@@ -28,6 +28,12 @@ class User extends Authenticatable
         'school_id',
         'program_id',
         'is_active',
+        'security_q1',
+        'security_a1',
+        'security_q2',
+        'security_a2',
+        'must_change_password',
+        'is_primary_admin',
     ];
 
     /**
@@ -38,6 +44,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'security_a1',
+        'security_a2',
     ];
 
     /**
@@ -50,6 +58,9 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'must_change_password' => 'boolean',
+            'is_primary_admin' => 'boolean',
         ];
     }
 

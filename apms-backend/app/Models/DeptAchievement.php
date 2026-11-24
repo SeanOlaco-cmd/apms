@@ -17,6 +17,7 @@ class DeptAchievement extends Model
         'school_year_attended',
         'exam_name',
         'title',
+        'placement',
         'date_awarded',
         'notes',
         'status',

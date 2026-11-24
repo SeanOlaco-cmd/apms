@@ -3,7 +3,7 @@ import { RefreshCw, Save } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { formatDate } from "../../lib/format";
-import { Button, Card, Empty, Field, Loading, Notice, PageHeader, SelectInput, TextInput } from "../../components/ui";
+import { Button, Card, Empty, Field, Loading, Notice, PageHeader, SelectInput } from "../../components/ui";
 
 const SEMESTERS = [
   { value: "1st", label: "1st Semester" },
@@ -14,6 +14,14 @@ const semesterLabel = (s) => SEMESTERS.find((x) => x.value === s)?.label ?? s;
 const ORDER = { "1st": 1, "2nd": 2, Summer: 3 };
 
 const emptyForm = { school_year: "", semester: "1st", start_date: "", end_date: "", is_active: false };
+
+// School years to pick from: three years back to three years ahead.
+function schoolYearOptions(current) {
+  const start = new Date().getFullYear() - 3;
+  const list = Array.from({ length: 7 }, (_, i) => `${start + i}-${start + i + 1}`);
+  if (current && !list.includes(current)) list.unshift(current);
+  return list.map((y) => ({ value: y, label: y.replace("-", "–") }));
+}
 
 export default function AdminAcademicPeriods() {
   const { data: periods, loading, error: loadError, reload } = useApi("/academic-periods");
@@ -26,8 +34,8 @@ export default function AdminAcademicPeriods() {
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const reset = () => { setForm(emptyForm); setEditId(null); setError(""); };
 
-  const yearOk = /^\d{4}-\d{4}$/.test(form.school_year.trim());
-  const canSave = !busy && yearOk && form.semester;
+  const datesOk = !!form.start_date && !!form.end_date && form.end_date > form.start_date;
+  const canSave = !busy && !!form.school_year && !!form.semester && datesOk;
 
   const save = async () => {
     setBusy(true); setError(""); setSuccess("");
@@ -70,18 +78,6 @@ export default function AdminAcademicPeriods() {
     }
   };
 
-  const remove = async (p) => {
-    if (!window.confirm(`Delete academic period "${p.school_year} · ${semesterLabel(p.semester)}"?`)) return;
-    setError(""); setSuccess("");
-    try {
-      await api.delete(`/academic-periods/${p.id}`);
-      setSuccess("Period deleted.");
-      reload();
-    } catch (err) {
-      setError(apiError(err, "Could not delete the period."));
-    }
-  };
-
   const rows = [...periods].sort((a, b) =>
     b.school_year.localeCompare(a.school_year) || (ORDER[b.semester] ?? 0) - (ORDER[a.semester] ?? 0));
   const active = periods.find((p) => p.is_active);
@@ -104,17 +100,17 @@ export default function AdminAcademicPeriods() {
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
         <div className="ap-form-grid">
-          <Field label="School year" hint="Format: 2026-2027">
-            <TextInput value={form.school_year} onChange={(e) => set("school_year")(e.target.value)} placeholder="2026-2027" />
+          <Field label="School year">
+            <SelectInput value={form.school_year} onChange={set("school_year")} options={schoolYearOptions(form.school_year)} placeholder="Select school year…" />
           </Field>
           <Field label="Semester">
             <SelectInput value={form.semester} onChange={set("semester")} options={SEMESTERS} placeholder="Select semester…" />
           </Field>
-          <Field label="Start date (optional)">
-            <input type="date" className="ap-input" value={form.start_date} onChange={(e) => set("start_date")(e.target.value)} />
+          <Field label="Start date">
+            <input type="date" className="ap-input" required value={form.start_date} onChange={(e) => set("start_date")(e.target.value)} />
           </Field>
-          <Field label="End date (optional)">
-            <input type="date" className="ap-input" value={form.end_date} min={form.start_date || undefined}
+          <Field label="End date" hint={form.start_date && form.end_date && !datesOk ? "The end date must be after the start date." : ""}>
+            <input type="date" className="ap-input" required value={form.end_date} min={form.start_date || undefined}
               onChange={(e) => set("end_date")(e.target.value)} />
           </Field>
           <label className="span-2 flex items-center gap-2" style={{ cursor: "pointer" }}>
@@ -150,7 +146,6 @@ export default function AdminAcademicPeriods() {
                       <div className="flex gap-2">
                         <Button small variant="ghost" onClick={() => edit(p)}>Edit</Button>
                         {!p.is_active && <Button small onClick={() => setActive(p)}>Set Active</Button>}
-                        {!p.is_active && <Button small variant="reject" onClick={() => remove(p)}>Delete</Button>}
                       </div>
                     </td>
                   </tr>

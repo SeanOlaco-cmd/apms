@@ -75,7 +75,7 @@ class RetentionRecordController extends Controller
         $record = RetentionRecord::create($data + [
             'school_id' => $user->school_id,
             'program_id' => $user->program_id,
-            'retention_report_id' => $report?->id,   // a rejected report takes new records back in
+            'retention_report_id' => $report?->id,   // a returned report takes new records back in
             'recorded_by' => $user->id,
         ]);
 

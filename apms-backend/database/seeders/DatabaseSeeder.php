@@ -13,6 +13,7 @@ class DatabaseSeeder extends Seeder
             ProgramSeeder::class,
             AcademicPeriodSeeder::class,
             UserSeeder::class,
+            AchievementModuleSeeder::class,
         ]);
     }
 }

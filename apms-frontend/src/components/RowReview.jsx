@@ -4,8 +4,8 @@ import api from "../api/axios";
 import { apiError } from "../lib/useApi";
 import { Button, RejectDialog } from "./ui";
 
-// Approve / Reject buttons for one pending row. `endpoint` is the PUT url,
-// e.g. "/employees/5/vpaa-review". Reject opens the reason dialog.
+// Approve / Return buttons for one pending row. `endpoint` is the PUT url,
+// e.g. "/employees/5/vpaa-review". Return opens the reason dialog.
 export default function RowReview({ endpoint, onDone, onError }) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
@@ -30,7 +30,7 @@ export default function RowReview({ endpoint, onDone, onError }) {
     <>
       <div className="flex gap-2">
         <Button small icon={Check} disabled={busy} onClick={() => send({ status: "approved" })}>Approve</Button>
-        <Button small variant="reject" icon={X} disabled={busy} onClick={() => setOpen(true)}>Reject</Button>
+        <Button small variant="reject" icon={X} disabled={busy} onClick={() => setOpen(true)}>Return</Button>
       </div>
       {open && (
         <RejectDialog value={reason} onChange={setReason} busy={busy} error={dialogError}

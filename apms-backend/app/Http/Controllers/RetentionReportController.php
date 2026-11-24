@@ -107,7 +107,7 @@ class RetentionReportController extends Controller
         $request->validate([
             'status' => 'required|in:dean_approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $ok = $request->status === 'dean_approved';
         $retentionReport->update([
@@ -120,9 +120,9 @@ class RetentionReportController extends Controller
 
         $this->notify(
             $retentionReport->submitted_by,
-            $ok ? 'Retention report approved' : 'Retention report rejected',
+            $ok ? 'Retention report approved' : 'Retention report returned',
             $ok ? "Dean {$user->name} approved your retention report. It now goes to the VPAA."
-                : "Dean {$user->name} rejected your retention report: {$request->rejection_reason}",
+                : "Dean {$user->name} returned your retention report: {$request->rejection_reason}",
             ['category' => 'retention', 'record_id' => $retentionReport->id]
         );
 
@@ -138,7 +138,7 @@ class RetentionReportController extends Controller
         $request->validate([
             'status' => 'required|in:approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $ok = $request->status === 'approved';
         $retentionReport->update([

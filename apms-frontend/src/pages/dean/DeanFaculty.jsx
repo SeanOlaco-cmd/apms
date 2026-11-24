@@ -3,13 +3,13 @@ import { RefreshCw, Send } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { FACULTY_DEGREES, FACULTY_POSITIONS, FACULTY_TYPES, labelOf, programChip } from "../../lib/academic";
+import { FACULTY_DEGREES, FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programChip, pursuingOptions } from "../../lib/academic";
 import {
   Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, SearchBox, SelectInput,
   StatusBadge, TextArea, TextInput,
 } from "../../components/ui";
 
-const blank = () => ({ employee_name: "", employment_type: "", position: "", highest_education: "", program_id: "", notes: "" });
+const blank = () => ({ employee_name: "", employment_type: "", position: "", highest_education: "", pursuing_degree: "", program_id: "", notes: "" });
 
 export default function DeanFaculty() {
   const { user, activePeriod, schoolPrograms, inYear, school } = useAcademic();
@@ -23,6 +23,11 @@ export default function DeanFaculty() {
 
   const programs = schoolPrograms(user?.school_id);
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  // Changing the finished degree clears a "currently taking" choice that is no longer higher.
+  const setDegree = (value) => setForm((f) => ({
+    ...f, highest_education: value,
+    pursuing_degree: pursuingOptions(value).some((d) => d.value === f.pursuing_degree) ? f.pursuing_degree : "",
+  }));
   const canSave = !!activePeriod && !busy && form.employee_name.trim() && form.employment_type
     && form.position && form.highest_education;
 
@@ -37,7 +42,8 @@ export default function DeanFaculty() {
     setBusy(true); setError(""); setSuccess("");
     const payload = {
       employee_name: form.employee_name.trim(), employment_type: form.employment_type, position: form.position,
-      highest_education: form.highest_education, program_id: form.program_id || null, notes: form.notes || null,
+      highest_education: form.highest_education, pursuing_degree: form.pursuing_degree || null,
+      program_id: form.program_id || null, notes: form.notes || null,
     };
     try {
       if (editId) {
@@ -60,7 +66,8 @@ export default function DeanFaculty() {
     setEditId(r.id); setSuccess(""); setError("");
     setForm({
       employee_name: r.employee_name, employment_type: r.employment_type, position: r.position,
-      highest_education: r.highest_education, program_id: r.program_id ? String(r.program_id) : "", notes: r.notes ?? "",
+      highest_education: r.highest_education, pursuing_degree: r.pursuing_degree ?? "",
+      program_id: r.program_id ? String(r.program_id) : "", notes: r.notes ?? "",
     });
     window.scrollTo?.(0, 0);
   };
@@ -96,10 +103,14 @@ export default function DeanFaculty() {
           <Field label="Position">
             <SelectInput value={form.position} onChange={set("position")} options={FACULTY_POSITIONS} placeholder="Select position…" />
           </Field>
-          <Field label="Degree">
-            <SelectInput value={form.highest_education} onChange={set("highest_education")} options={FACULTY_DEGREES} placeholder="Select degree…" />
+          <Field label="Highest degree finished">
+            <SelectInput value={form.highest_education} onChange={setDegree} options={FACULTY_DEGREES} placeholder="Select degree…" />
           </Field>
-          <Field label="Program (optional)" hint="Lets the VPAA filter faculty by program.">
+          <Field label="Currently taking (optional)" hint="A higher degree the faculty member is studying for now.">
+            <SelectInput value={form.pursuing_degree} onChange={set("pursuing_degree")} placeholder="None"
+              options={pursuingOptions(form.highest_education)} disabled={form.highest_education === "doctorate"} />
+          </Field>
+          <Field label="Program" className="span-2" hint="Needed for the VPAA's Class Monitoring list of instructors.">
             <SelectInput value={form.program_id} onChange={set("program_id")} placeholder="All programs / general"
               options={programs.map((p) => ({ value: String(p.id), label: programChip(p) }))} />
           </Field>
@@ -132,7 +143,7 @@ export default function DeanFaculty() {
                     <td className="py-3 px-4 strong">{r.employee_name}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_TYPES, r.employment_type)}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_POSITIONS, r.position)}</td>
-                    <td className="py-3 px-4">{labelOf(FACULTY_DEGREES, r.highest_education)}</td>
+                    <td className="py-3 px-4">{degreeText(r)}</td>
                     <td className="py-3 px-4">{r.program ? programChip(r.program) : "—"}</td>
                     <td className="py-3 px-4">
                       <StatusBadge status={r.status} viewer="dean" flow="dean" />
@@ -141,7 +152,7 @@ export default function DeanFaculty() {
                     <td className="py-3 px-4">
                       {r.status !== "approved" && (
                         <div className="flex gap-2">
-                          {r.status === "rejected" && <Button small variant="ghost" onClick={() => edit(r)}>Edit</Button>}
+                          {r.status === "rejected" && <Button small variant="ghost" onClick={() => edit(r)}>Correct</Button>}
                           <Button small variant="reject" onClick={() => remove(r)}>Delete</Button>
                         </div>
                       )}

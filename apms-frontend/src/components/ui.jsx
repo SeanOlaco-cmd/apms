@@ -4,14 +4,30 @@ import { statusMeta, labelOf, RETENTION_TYPES } from "../lib/academic";
 
 /* ---------- page chrome ---------- */
 
+const SEM_ORDER = { "1st": 1, "2nd": 2, Summer: 3 };
+const semText = (s) => (s === "Summer" ? "Summer" : `${s} Semester`);
+
+// "AY 2027–2028 · 1st Semester". Each school year can be viewed whole or one semester at a time.
 export function AcademicYearSelect() {
-  const { years, year, setYear } = useAcademic();
+  const { years, periods, pick, setPick } = useAcademic();
   return (
-    <label className="ap-ay" title="Academic year">
+    <label className="ap-ay" title="Academic year and semester">
       <CalendarDays size={16} />
-      <select value={year} onChange={(e) => setYear(e.target.value)} aria-label="Academic year">
+      <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Academic year and semester">
         {years.length === 0 && <option value="">AY —</option>}
-        {years.map((y) => <option key={y} value={y}>AY {y.replace("-", "–")}</option>)}
+        {years.map((y) => {
+          const ay = `AY ${y.replace("-", "–")}`;
+          const sems = periods.filter((p) => p.school_year === y)
+            .sort((a, b) => (SEM_ORDER[a.semester] ?? 9) - (SEM_ORDER[b.semester] ?? 9));
+          return (
+            <optgroup key={y} label={ay}>
+              <option value={`y:${y}`}>{ay} · Whole year</option>
+              {sems.map((p) => (
+                <option key={p.id} value={`p:${p.id}`}>{ay} · {semText(p.semester)}{p.is_active ? " (current)" : ""}</option>
+              ))}
+            </optgroup>
+          );
+        })}
       </select>
     </label>
   );
@@ -182,7 +198,7 @@ export const Loading = () => <p className="ap-empty">Loading…</p>;
 
 /* ---------- dialogs ---------- */
 
-export function RejectDialog({ title = "Reason for rejection", value, onChange, onConfirm, onCancel, error, busy }) {
+export function RejectDialog({ title = "Reason for returning", value, onChange, onConfirm, onCancel, error, busy }) {
   return (
     <div className="ap-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="ap-modal" role="dialog" aria-modal="true" aria-label={title}>
@@ -191,9 +207,9 @@ export function RejectDialog({ title = "Reason for rejection", value, onChange, 
           <button type="button" onClick={onCancel} aria-label="Close" className="text-[var(--muted)]"><X size={18} /></button>
         </div>
         {error && <div className="mb-3"><Notice kind="error">{error}</Notice></div>}
-        <TextArea value={value} onChange={(e) => onChange(e.target.value)} placeholder="Add feedback for the submitter…" autoFocus />
+        <TextArea value={value} onChange={(e) => onChange(e.target.value)} placeholder="Tell the submitter what needs to be fixed…" autoFocus />
         <div className="flex gap-2 mt-4">
-          <Button onClick={onConfirm} disabled={busy || !value.trim()}>Confirm Reject</Button>
+          <Button onClick={onConfirm} disabled={busy || !value.trim()}>Confirm Return</Button>
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
         </div>
       </div>

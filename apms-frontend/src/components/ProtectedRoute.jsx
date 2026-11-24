@@ -1,16 +1,9 @@
 import { Navigate } from "react-router-dom";
-
-const HOME_BY_ROLE = {
-  president: "/dashboard",
-  dean: "/dean/dashboard",
-  vpaa: "/vpaa/dashboard",
-  system_admin: "/admin/dashboard",
-  department_head: "/dh/dashboard",
-};
+import { HOME_BY_ROLE, getToken, getUser } from "../lib/session";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
-  const token = localStorage.getItem("token");
-  const user = JSON.parse(localStorage.getItem("user") || "null");
+  const token = getToken();
+  const user = getUser();
 
   if (!token || !user) {
     return <Navigate to="/login" replace />;

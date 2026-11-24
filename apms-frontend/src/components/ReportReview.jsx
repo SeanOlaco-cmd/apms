@@ -3,16 +3,15 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, ClipboardCheck, UserMinus, X } from "lucide-react";
 import api from "../api/axios";
 import useApi, { apiError } from "../lib/useApi";
-import { ENROLLMENT_YEARS, isMajor, programChip, yearLabel } from "../lib/academic";
+import { isMajor, programChip } from "../lib/academic";
+import EnrollmentGrid from "./EnrollmentGrid";
 import { formatDate, num } from "../lib/format";
 import { countTypes } from "./RetentionTiles";
 import {
   Button, Card, Field, Loading, LockedPeriod, Notice, PageHeader, StatusBadge, TextArea, Tile, TileGrid, TypeBadge,
 } from "./ui";
 
-const ro = (value) => <input className="ap-input" readOnly value={value ?? ""} />;
-
-// Read-only view of one submitted report with the approve / reject controls.
+// Read-only view of one submitted report with the approve / return controls.
 // viewer "dean" acts on `pending` reports, viewer "vpaa" on `dean_approved` ones.
 export default function ReportReview({ viewer, backPath }) {
   const { kind, id } = useParams();
@@ -28,7 +27,7 @@ export default function ReportReview({ viewer, backPath }) {
   const actionable = !!report && (viewer === "vpaa" ? report.status === "dean_approved" : report.status === "pending");
 
   const decide = async (approve) => {
-    if (!approve && !reason.trim()) { setErr("Please enter a reason before rejecting."); return; }
+    if (!approve && !reason.trim()) { setErr("Please enter a reason before returning it."); return; }
     setBusy(true); setErr("");
     try {
       await api.put(`${base}/${viewer === "vpaa" ? "vpaa-review" : "review"}`, {
@@ -67,29 +66,9 @@ export default function ReportReview({ viewer, backPath }) {
           <h2 className="ap-card-title mb-4">Submitted Enrollment Data</h2>
           <div className="ap-form-grid">
             <LockedPeriod period={period} />
-            <Field label="Total Enrolled">{ro(report.total_enrolled)}</Field>
-            <Field label="Male Count">{ro(report.male_count)}</Field>
-            <Field label="Female Count">{ro(report.female_count)}</Field>
-            <Field label="New Students">{ro(report.new_students)}</Field>
-            <Field label="Old Students" className="span-2">{ro(report.old_students)}</Field>
-
             <div className="span-2">
               <p className="ap-label">New and old students per year level</p>
-              <div className="ap-table-wrap">
-                <table className="ap-table">
-                  <thead><tr>{["Year level", "New students", "Old students", "Total"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr></thead>
-                  <tbody>
-                    {ENROLLMENT_YEARS.map((y) => (
-                      <tr key={y}>
-                        <td className="py-3 px-4 strong">{yearLabel(y)}</td>
-                        <td className="py-3 px-4">{num(report[`y${y}_new`])}</td>
-                        <td className="py-3 px-4">{num(report[`y${y}_old`])}</td>
-                        <td className="py-3 px-4 strong">{num(Number(report[`y${y}_new`] || 0) + Number(report[`y${y}_old`] || 0))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <EnrollmentGrid values={report} />
             </div>
 
             <Field label="Notes from department head" className="span-2">
@@ -139,14 +118,14 @@ export default function ReportReview({ viewer, backPath }) {
           {actionable ? (
             <>
               <label className="ap-label" htmlFor="reject-reason">
-                Reason for rejection <span style={{ fontWeight: 400 }}>(required only if rejecting)</span>
+                Reason for returning <span style={{ fontWeight: 400 }}>(required only if returning it)</span>
               </label>
               <input id="reject-reason" className="ap-input" value={reason} onChange={(e) => setReason(e.target.value)}
                 placeholder="Add feedback for the department head…" />
               <div className="ap-form-actions">
                 <div className="flex gap-3">
                   <Button icon={Check} onClick={() => decide(true)} disabled={busy}>Approve</Button>
-                  <Button variant="reject" icon={X} onClick={() => decide(false)} disabled={busy}>Reject</Button>
+                  <Button variant="reject" icon={X} onClick={() => decide(false)} disabled={busy}>Return</Button>
                 </div>
                 <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(backPath)}>Back to reports</Button>
               </div>
@@ -155,7 +134,7 @@ export default function ReportReview({ viewer, backPath }) {
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <div className="flex items-center gap-3">
                 <StatusBadge status={report.status} viewer={viewer} />
-                {report.status === "rejected" && <span>Rejected: {report.rejection_reason}</span>}
+                {report.status === "rejected" && <span>Returned: {report.rejection_reason}</span>}
                 {report.status !== "rejected" && <span>This report has already been reviewed.</span>}
               </div>
               <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(backPath)}>Back to reports</Button>

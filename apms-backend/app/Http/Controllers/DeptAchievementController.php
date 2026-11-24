@@ -27,6 +27,7 @@ class DeptAchievementController extends Controller
         'school_year_attended',
         'exam_name',
         'title',
+        'placement',
         'date_awarded',
         'notes',
     ];
@@ -83,12 +84,63 @@ class DeptAchievementController extends Controller
         return response()->json($record->load(['module', 'school', 'program', 'academicPeriod']), 201);
     }
 
-    // The Dean corrects a record the VPAA rejected.
+    // Several names at once: the shared fields (event, date, ...) are typed
+    // once and copied to every name. All rows are saved, or none are.
+    public function storeMany(Request $request)
+    {
+        $user = $request->user();
+        $request->validate([
+            'academic_period_id' => 'required|exists:academic_periods,id',
+            'module_id' => 'required|exists:achievement_modules,id',
+            'shared' => 'nullable|array',
+            'people' => 'required|array|min:1|max:100',
+            'people.*' => 'array',
+        ], ['people.required' => 'Add at least one name.', 'people.min' => 'Add at least one name.']);
+
+        $module = AchievementModule::findOrFail($request->module_id);
+        abort_unless((int) $module->school_id === (int) $user->school_id && $module->is_active, 403, 'That module is not available to your school.');
+
+        $shared = (array) $request->input('shared', []);
+        $rows = [];
+        foreach (array_values($request->input('people')) as $i => $person) {
+            try {
+                $rows[] = $this->valuesFrom(array_merge((array) $person, $shared), $module, $user);
+            } catch (ValidationException $e) {
+                $first = collect($e->errors())->flatten()->first();
+                throw ValidationException::withMessages(["people.{$i}" => 'Name #' . ($i + 1) . ': ' . $first]);
+            }
+        }
+
+        $names = array_map(fn($r) => mb_strtolower($r['recipient_name']), $rows);
+        if (count($names) !== count(array_unique($names))) {
+            throw ValidationException::withMessages(['people' => 'The same name is listed twice.']);
+        }
+
+        $records = \Illuminate\Support\Facades\DB::transaction(fn() => collect($rows)->map(fn($values) => DeptAchievement::create($values + [
+            'school_id' => $user->school_id,
+            'academic_period_id' => $request->academic_period_id,
+            'module_id' => $module->id,
+            'submitted_by' => $user->id,
+            'status' => 'pending',
+        ])));
+
+        $count = $records->count();
+        User::where('role', 'vpaa')->pluck('id')->each(fn($id) => $this->notify(
+            $id,
+            "{$module->name} records submitted",
+            "Dean {$user->name} submitted {$count} {$module->name} record" . ($count === 1 ? '' : 's') . ' for approval.',
+            ['category' => 'achievements']
+        ));
+
+        return response()->json($records->map->load(['module', 'school', 'program', 'academicPeriod']), 201);
+    }
+
+    // The Dean corrects a record the VPAA returned.
     public function resubmit(Request $request, DeptAchievement $deptAchievement)
     {
         $user = $request->user();
         abort_unless($deptAchievement->submitted_by === $user->id, 403, 'Not your submission.');
-        abort_unless($deptAchievement->status === 'rejected', 403, 'Only rejected records can be edited and resubmitted.');
+        abort_unless($deptAchievement->status === 'rejected', 403, 'Only returned records can be edited and resubmitted.');
 
         $module = $deptAchievement->module;
         $values = $this->validatedValues($request, $module, $user);
@@ -114,7 +166,7 @@ class DeptAchievementController extends Controller
         $request->validate([
             'status' => 'required|in:approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $ok = $request->status === 'approved';
         $deptAchievement->update([
@@ -127,9 +179,9 @@ class DeptAchievementController extends Controller
 
         $this->notify(
             $deptAchievement->submitted_by,
-            $ok ? 'Achievement record approved' : 'Achievement record rejected',
+            $ok ? 'Achievement record approved' : 'Achievement record returned',
             $ok ? "VPAA {$user->name} approved the record for {$deptAchievement->recipient_name}."
-                : "VPAA {$user->name} rejected the record for {$deptAchievement->recipient_name}: {$request->rejection_reason}",
+                : "VPAA {$user->name} returned the record for {$deptAchievement->recipient_name}: {$request->rejection_reason}",
             ['category' => 'achievements', 'record_id' => $deptAchievement->id]
         );
 
@@ -151,6 +203,11 @@ class DeptAchievementController extends Controller
 
     // Builds the validation from the module's field list, then checks it.
     private function validatedValues(Request $request, AchievementModule $module, $user): array
+    {
+        return $this->valuesFrom($request->all(), $module, $user);
+    }
+
+    private function valuesFrom(array $input, AchievementModule $module, $user): array
     {
         $rules = ['recipient_name' => ['required', 'string', 'max:255']];
 
@@ -189,11 +246,16 @@ class DeptAchievementController extends Controller
                     break;
                 default:
                     array_push($rule, 'string', 'max:255');
+                    // Any other dropdown (e.g. placement) must be one of its options.
+                    $options = collect($field['options'] ?? [])->map(fn($o) => is_array($o) ? ($o['value'] ?? null) : $o)->filter()->values()->all();
+                    if ($options) {
+                        $rule[] = Rule::in($options);
+                    }
             }
             $rules[$key] = $rule;
         }
 
-        $values = Arr::only($request->validate($rules), self::FIELD_KEYS);
+        $values = Arr::only(\Illuminate\Support\Facades\Validator::make($input, $rules)->validate(), self::FIELD_KEYS);
 
         if (! empty($values['program_id'])) {
             $ok = Program::where('id', $values['program_id'])->where('school_id', $user->school_id)->exists();

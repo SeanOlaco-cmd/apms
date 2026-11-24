@@ -71,7 +71,7 @@ class EmployeeController extends Controller
     {
         $user = $request->user();
         abort_unless($employee->submitted_by === $user->id, 403, 'Not your submission.');
-        abort_unless($employee->status === 'rejected', 403, 'Only rejected records can be edited and resubmitted.');
+        abort_unless($employee->status === 'rejected', 403, 'Only returned records can be edited and resubmitted.');
 
         $data = $this->validated($request, $user, true);
 
@@ -99,7 +99,7 @@ class EmployeeController extends Controller
         $request->validate([
             'status' => 'required|in:approved,rejected',
             'rejection_reason' => 'required_if:status,rejected|nullable|string',
-        ]);
+        ], ['rejection_reason.required_if' => 'Please give a reason for returning it.']);
 
         $approved = $request->status === 'approved';
         $employee->update([
@@ -112,10 +112,10 @@ class EmployeeController extends Controller
 
         $this->notify(
             $employee->submitted_by,
-            $approved ? 'Faculty record approved' : 'Faculty record rejected',
+            $approved ? 'Faculty record approved' : 'Faculty record returned',
             $approved
                 ? "VPAA {$user->name} approved the faculty record for {$employee->employee_name}."
-                : "VPAA {$user->name} rejected the faculty record for {$employee->employee_name}: {$request->rejection_reason}",
+                : "VPAA {$user->name} returned the faculty record for {$employee->employee_name}: {$request->rejection_reason}",
             ['category' => 'employees', 'record_id' => $employee->id]
         );
 
@@ -145,6 +145,7 @@ class EmployeeController extends Controller
             'employment_type' => "{$req}|in:full_time,part_time",
             'position' => "{$req}|in:department_head,coordinator,dean,faculty",
             'highest_education' => "{$req}|in:bachelors,masters,doctorate",
+            'pursuing_degree' => 'nullable|in:masters,doctorate',
             'program_id' => 'nullable|exists:programs,id',
             'notes' => 'nullable|string',
         ]);
@@ -153,6 +154,16 @@ class EmployeeController extends Controller
             $belongs = Program::where('id', $data['program_id'])->where('school_id', $user->school_id)->exists();
             if (! $belongs) {
                 throw ValidationException::withMessages(['program_id' => 'That program is not part of your school.']);
+            }
+        }
+
+        // A degree being taken must be higher than the one already finished.
+        $finished = $data['highest_education'] ?? null;
+        $taking = $data['pursuing_degree'] ?? null;
+        if ($taking && $finished) {
+            $rank = ['bachelors' => 1, 'masters' => 2, 'doctorate' => 3];
+            if ($rank[$taking] <= $rank[$finished]) {
+                throw ValidationException::withMessages(['pursuing_degree' => 'The degree being taken must be higher than the highest degree finished.']);
             }
         }
 

@@ -2,93 +2,230 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Program;
+use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
+/**
+ * User management (System Admin).
+ *
+ * Every position has exactly ONE active account: one President, one VPAA,
+ * one substitute System Admin, one Dean per school and one Department Head
+ * per program. A position changes hands with "Replace": the old account is
+ * deactivated and the new one is created in the same step.
+ *
+ * The original System Admin account is never listed or editable here.
+ */
 class UserController extends Controller
 {
+    public const ROLES = ['president', 'vpaa', 'dean', 'department_head', 'system_admin'];
+
     public function index()
     {
-        return User::with(['school', 'program'])->get();
-    }
-
-    public function store(Request $request)
-    {
-        $request->validate([
-            'name' => 'required|string',
-            'email' => 'required|email|unique:users,email',
-            // 2-7 chars, letters/numbers/underscore only — kept short on
-            // purpose so it's quick to type at login.
-            'username' => 'nullable|string|regex:/^[A-Za-z0-9_]{2,7}$/|unique:users,username',
-            'password' => [
-                'required',
-                'regex:/^[A-Za-z0-9_@$!%*#?&.\-]{7,12}$/',
-            ],
-            'role' => 'required',
-        ], [
-            'username.regex' => 'Username must be 2-7 characters: letters, numbers, and underscores only.',
-            'password.regex' => 'Password must be 7-12 characters, using letters, numbers, and common symbols like _ @ $ ! % * # ? & . -',
-        ]);
-
-        $user = User::create([
-            'name' => $request->name,
-            'email' => $request->email,
-            'username' => $request->username ?: null,
-            'password' => Hash::make($request->password),
-            'role' => $request->role,
-            'school_id' => $request->school_id ?: null,
-            'program_id' => $request->program_id ?: null,
-            'is_active' => true,
-        ]);
-
-        return response()->json($user, 201);
+        return User::with(['school', 'program'])
+            ->where('is_primary_admin', false)
+            ->orderBy('role')->orderBy('school_id')->orderBy('program_id')->orderByDesc('is_active')
+            ->get();
     }
 
     public function show(User $user)
     {
+        abort_if($user->is_primary_admin, 404);
+
         return $user->load(['school', 'program']);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validatedNew($request);
+
+        $this->ensureSlotFree($data['role'], $data['school_id'], $data['program_id']);
+
+        $user = User::create($data + [
+            'is_active' => true,
+            'must_change_password' => true, // the admin knows this password, so the owner must change it
+        ]);
+
+        return response()->json($user->load(['school', 'program']), 201);
     }
 
     public function update(Request $request, User $user)
     {
-        // Per the Dean's instruction: System Admin sets the initial password
-        // on creation only, and may NEVER change a password afterward —
-        // neither existing accounts nor ones they just created. Each account
-        // owner changes their own password via /change-password, which
-        // verifies the current password first. Reject the request outright
-        // if a password key is present at all.
-        if ($request->has('password')) {
-            return response()->json([
-                'message' => 'Passwords cannot be changed here. Each account owner changes their own password from their Change Password page.',
-            ], 403);
+        abort_if($user->is_primary_admin, 404);
+
+        // The position an account holds is fixed. Hand it to someone else with "Replace".
+        foreach (['role', 'school_id', 'program_id'] as $field) {
+            if ($request->has($field) && (string) $request->input($field) !== (string) $user->{$field}) {
+                throw ValidationException::withMessages([
+                    $field => 'An account\'s role, school and program cannot be changed. Use Replace to give this position to someone else.',
+                ]);
+            }
         }
 
-        if ($request->has('username') && $request->username) {
-            $request->validate([
-                'username' => 'string|regex:/^[A-Za-z0-9_]{2,7}$/|unique:users,username,' . $user->id,
-            ], [
-                'username.regex' => 'Username must be 2-7 characters: letters, numbers, and underscores only.',
-            ]);
+        $data = $request->validate([
+            'name' => 'sometimes|required|string|max:255',
+            'username' => ['sometimes', 'required', 'string', AuthController::USERNAME_RULE, Rule::unique('users', 'username')->ignore($user->id)],
+            'email' => ['sometimes', 'nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'password' => ['sometimes', 'required', AuthController::PASSWORD_RULE],
+            'is_active' => 'sometimes|boolean',
+        ], [
+            'username.regex' => AuthController::USERNAME_MESSAGE,
+            'username.unique' => 'That username is already taken.',
+            'password.regex' => AuthController::PASSWORD_MESSAGE,
+        ]);
+
+        if (array_key_exists('is_active', $data)) {
+            if (! $data['is_active'] && $user->is_active) {
+                throw ValidationException::withMessages([
+                    'is_active' => 'An account can only be deactivated by replacing it, so the position is never left empty. Use Replace.',
+                ]);
+            }
+            if ($data['is_active'] && ! $user->is_active) {
+                $this->ensureSlotFree($user->role, $user->school_id, $user->program_id, $user->id);
+            }
         }
 
-        $data = $request->except('password');
-
-        if (isset($data['school_id']) && $data['school_id'] === '') {
-            $data['school_id'] = null;
-        }
-
-        if (isset($data['program_id']) && $data['program_id'] === '') {
-            $data['program_id'] = null;
+        if (isset($data['password'])) {
+            // The System Admin sets a new password (e.g. the owner forgot theirs).
+            // The owner must change it after logging in.
+            $data['password'] = Hash::make($data['password']);
+            $data['must_change_password'] = true;
+            $user->tokens()->delete();
         }
 
         $user->update($data);
-        return response()->json($user);
+
+        return response()->json($user->load(['school', 'program']));
+    }
+
+    // Deactivates $user and creates the account that takes over the same position.
+    public function replace(Request $request, User $user)
+    {
+        abort_if($user->is_primary_admin, 404);
+        abort_unless($user->is_active, 422, 'Only an active account can be replaced.');
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'username' => ['required', 'string', AuthController::USERNAME_RULE, 'unique:users,username'],
+            'email' => 'nullable|email|unique:users,email',
+            'password' => ['required', AuthController::PASSWORD_RULE],
+        ], [
+            'username.regex' => AuthController::USERNAME_MESSAGE,
+            'username.unique' => 'That username is already taken.',
+            'password.regex' => AuthController::PASSWORD_MESSAGE,
+        ]);
+
+        $replacement = DB::transaction(function () use ($user, $data) {
+            $user->update(['is_active' => false]);
+            $user->tokens()->delete();
+
+            return User::create([
+                'name' => $data['name'],
+                'username' => $data['username'],
+                'email' => $data['email'] ?? null,
+                'password' => Hash::make($data['password']),
+                'role' => $user->role,
+                'school_id' => $user->school_id,
+                'program_id' => $user->program_id,
+                'is_active' => true,
+                'must_change_password' => true,
+            ]);
+        });
+
+        return response()->json([
+            'message' => "{$user->name} was replaced by {$replacement->name}.",
+            'user' => $replacement->load(['school', 'program']),
+        ], 201);
     }
 
     public function destroy(User $user)
     {
+        abort_if($user->is_primary_admin, 404);
+        abort_if($user->is_active, 422, 'Active accounts cannot be deleted. Replace the account first.');
+
         $user->delete();
+
         return response()->json(['message' => 'Deleted successfully']);
+    }
+
+    /* ------------------------------------------------------------------ */
+
+    private function validatedNew(Request $request): array
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'username' => ['required', 'string', AuthController::USERNAME_RULE, 'unique:users,username'],
+            'email' => 'nullable|email|unique:users,email',
+            'password' => ['required', AuthController::PASSWORD_RULE],
+            'role' => ['required', Rule::in(self::ROLES)],
+            'school_id' => 'nullable|exists:schools,id',
+            'program_id' => 'nullable|exists:programs,id',
+        ], [
+            'username.regex' => AuthController::USERNAME_MESSAGE,
+            'username.unique' => 'That username is already taken.',
+            'password.regex' => AuthController::PASSWORD_MESSAGE,
+        ]);
+
+        $role = $data['role'];
+        $schoolId = in_array($role, ['dean', 'department_head'], true) ? ($data['school_id'] ?? null) : null;
+        $programId = $role === 'department_head' ? ($data['program_id'] ?? null) : null;
+
+        if (in_array($role, ['dean', 'department_head'], true) && ! $schoolId) {
+            throw ValidationException::withMessages(['school_id' => 'Choose the school for this account.']);
+        }
+        if ($role === 'department_head') {
+            if (! $programId) {
+                throw ValidationException::withMessages(['program_id' => 'Choose the program this Department Head handles.']);
+            }
+            if (! Program::where('id', $programId)->where('school_id', $schoolId)->exists()) {
+                throw ValidationException::withMessages(['program_id' => 'That program is not part of the chosen school.']);
+            }
+        }
+
+        return [
+            'name' => $data['name'],
+            'username' => $data['username'],
+            'email' => $data['email'] ?? null,
+            'password' => Hash::make($data['password']),
+            'role' => $role,
+            'school_id' => $schoolId,
+            'program_id' => $programId,
+        ];
+    }
+
+    // One active account per position.
+    private function ensureSlotFree(string $role, $schoolId, $programId, ?int $ignoreId = null): void
+    {
+        $query = User::where('role', $role)->where('is_active', true)
+            ->when($ignoreId, fn($q) => $q->where('id', '!=', $ignoreId));
+
+        match ($role) {
+            'dean' => $query->where('school_id', $schoolId),
+            'department_head' => $query->where('program_id', $programId),
+            'system_admin' => $query->where('is_primary_admin', false),
+            default => null,
+        };
+
+        $holder = $query->first();
+        if (! $holder) {
+            return;
+        }
+
+        $position = match ($role) {
+            'president' => 'College President',
+            'vpaa' => 'VPAA',
+            'system_admin' => 'substitute System Admin',
+            'dean' => 'Dean of ' . (School::find($schoolId)?->code ?? 'that school'),
+            'department_head' => 'Department Head of ' . (Program::find($programId)?->code ?? 'that program'),
+        };
+
+        throw ValidationException::withMessages([
+            'role' => "{$holder->name} is already the active {$position}. There can only be one. Use Replace on that account instead.",
+        ]);
     }
 }

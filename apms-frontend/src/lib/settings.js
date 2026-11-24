@@ -1,25 +1,20 @@
-// Display preferences. Stored per device (localStorage), not per account —
-// so they apply the moment the page loads, even on the login screen.
+// The only display preference left is the theme. It is saved on this
+// computer (localStorage) so it applies even on the login screen.
 const KEY = "apms_settings";
 
-export const DEFAULT_SETTINGS = {
-  theme: "light",          // "light" | "dark" | "system"
-  animations: true,
-  textSize: "default",     // "small" | "default" | "large"
-  density: "comfortable",  // "comfortable" | "compact"
-  autoLogout: 0,           // minutes of inactivity, 0 = never
-};
+export const DEFAULT_SETTINGS = { theme: "light" }; // "light" | "dark" | "system"
 
 export function loadSettings() {
   try {
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    return { theme: saved.theme ?? DEFAULT_SETTINGS.theme };
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
 }
 
 export function saveSettings(settings) {
-  localStorage.setItem(KEY, JSON.stringify(settings));
+  try { localStorage.setItem(KEY, JSON.stringify({ theme: settings.theme })); } catch { /* ignore */ }
 }
 
 function resolveTheme(theme) {
@@ -32,8 +27,9 @@ function resolveTheme(theme) {
 export function applySettings(settings) {
   const root = document.documentElement;
   root.setAttribute("data-theme", resolveTheme(settings.theme));
-  root.setAttribute("data-animations", settings.animations ? "on" : "off");
-  root.setAttribute("data-density", settings.density);
-  root.style.fontSize =
-    settings.textSize === "small" ? "14px" : settings.textSize === "large" ? "18px" : "16px";
+  // Text size, table density and the animation switch were removed from the
+  // settings (browser zoom covers text size). Clear what older versions set.
+  root.removeAttribute("data-density");
+  root.removeAttribute("data-animations");
+  root.style.fontSize = "";
 }

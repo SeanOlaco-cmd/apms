@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -14,6 +16,9 @@ use Illuminate\Support\Facades\Storage;
  * reference data those records point to. User accounts are left out on
  * purpose: restoring them would roll passwords back and could lock the
  * System Admin out of their own account.
+ *
+ * Creating, downloading and restoring a backup all ask for the System
+ * Admin's own password again.
  */
 class BackupController extends Controller
 {
@@ -56,6 +61,8 @@ class BackupController extends Controller
 
     public function store(Request $request)
     {
+        $this->confirmPassword($request);
+
         $backup = [
             'app' => 'APMS',
             'version' => 2,
@@ -82,8 +89,9 @@ class BackupController extends Controller
         ], 201);
     }
 
-    public function download(string $filename)
+    public function download(Request $request, string $filename)
     {
+        $this->confirmPassword($request);
         $path = $this->pathFor($filename);
 
         return Storage::disk('local')->download($path, $filename, ['Content-Type' => 'application/json']);
@@ -93,6 +101,7 @@ class BackupController extends Controller
     public function restore(Request $request, string $filename)
     {
         $request->validate(['confirm' => 'required|accepted']);
+        $this->confirmPassword($request);
 
         $backup = json_decode(Storage::disk('local')->get($this->pathFor($filename)), true);
 
@@ -109,6 +118,7 @@ class BackupController extends Controller
         if (! is_array($payload) || ($payload['confirm'] ?? false) !== true) {
             return response()->json(['message' => 'Please confirm the restore first.'], 422);
         }
+        $this->confirmPassword($request, (string) ($payload['password'] ?? ''));
 
         return $this->restoreFrom($payload['backup'] ?? null, (string) ($payload['name'] ?? 'uploaded file'));
     }
@@ -134,7 +144,7 @@ class BackupController extends Controller
         }
 
         $restored = [];
-        DB::statement('SET FOREIGN_KEY_CHECKS=0');
+        Schema::disableForeignKeyConstraints();
 
         try {
             DB::transaction(function () use ($tables, &$restored) {
@@ -163,7 +173,7 @@ class BackupController extends Controller
                 }
             });
         } finally {
-            DB::statement('SET FOREIGN_KEY_CHECKS=1');
+            Schema::enableForeignKeyConstraints();
         }
 
         return response()->json([
@@ -173,6 +183,19 @@ class BackupController extends Controller
             'restored_at' => now()->toISOString(),
             'tables' => $restored,
         ]);
+    }
+
+    // Re-checks the System Admin's own login password before anything happens.
+    private function confirmPassword(Request $request, ?string $password = null): void
+    {
+        $password ??= (string) $request->input('password', '');
+
+        if ($password === '' || ! Hash::check($password, $request->user()->password)) {
+            throw new HttpResponseException(response()->json([
+                'message' => 'Incorrect password.',
+                'errors' => ['password' => ['Incorrect password.']],
+            ], 422));
+        }
     }
 
     private function pathFor(string $filename): string
