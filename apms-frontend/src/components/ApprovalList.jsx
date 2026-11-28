@@ -53,7 +53,10 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
   });
   const all = [
     ...enr.data.map((r) => ({ kind: "enrollment", id: r.id, label: "Enrollment Report", ...common(r), details: `${num(r.total_enrolled)} enrollees` })),
-    ...ret.data.map((r) => ({ kind: "retention", id: r.id, label: "Retention Report", ...common(r), details: `${num(r.records_count)} record${Number(r.records_count) === 1 ? "" : "s"}` })),
+    ...ret.data.map((r) => ({
+      kind: "retention", id: r.id, label: r.batch > 1 ? `Retention Report · Batch ${r.batch}` : "Retention Report", ...common(r),
+      details: `${num(r.records_count)} record${Number(r.records_count) === 1 ? "" : "s"}`,
+    })),
   ].filter((r) => inYear(r.raw) && bucket(r.status, viewer));
 
   const rows = all
@@ -74,7 +77,7 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
       <PageHeader crumb="Approval of Submitted Reports" title={title} subtitle={subtitle} />
 
       <Notice kind="info">
-        One submission per program, per school year and semester. Click <strong>Review</strong> to open the submitted data.
+        One enrollment report per program each semester; retention can come in several batches. Click <strong>Review</strong> to open the submitted data.
       </Notice>
 
       <div className="ap-toolbar">

@@ -5,6 +5,8 @@ import api from "../api/axios";
 import useApi, { apiError } from "../lib/useApi";
 import { isMajor, programChip } from "../lib/academic";
 import EnrollmentGrid from "./EnrollmentGrid";
+import RetentionProfile from "./RetentionProfile";
+import { profileText } from "../lib/retention";
 import { formatDate, num } from "../lib/format";
 import { countTypes } from "./RetentionTiles";
 import {
@@ -46,13 +48,15 @@ export default function ReportReview({ viewer, backPath }) {
   const records = report?.records ?? [];
   const c = countTypes(records);
   const programText = program ? (isMajor(program) ? programChip(program) : program.code) : "";
+  // The VPAA gets no names or personal details, only the totals in report.profile.
+  const showsPeople = records.some((r) => "student_name" in r);
 
   return (
     <>
       <PageHeader crumb="Approval of Reports" onBack={() => navigate(backPath)} showYear={false}
         title="Review Submission"
         subtitle={report
-          ? `${isRetention ? "Retention" : "Enrollment Data"} · ${programText} · ${period?.school_year?.replace("-", "–")} · ${period?.semester} Sem · submitted by Dept. Head, ${program?.code} on ${formatDate(report.created_at)}`
+          ? `${isRetention ? `Retention${report.batch > 1 ? ` (batch ${report.batch})` : ""}` : "Enrollment Data"} · ${programText} · ${period?.school_year?.replace("-", "–")} · ${period?.semester} Sem · submitted by Dept. Head, ${program?.code} on ${formatDate(report.created_at)}`
           : ""}
         right={report && (actionable
           ? <span className="ap-badge b-pending">Pending review</span>
@@ -90,19 +94,35 @@ export default function ReportReview({ viewer, backPath }) {
               <Tile icon={ArrowRight} tone="lavender" label="Shiftee Out" value={num(c.shiftee_out)} note={`${c.shiftee_out || "no"} record${c.shiftee_out === 1 ? "" : "s"}`} />
             </TileGrid>
           </Card>
+          {report.profile?.count > 0 && (
+            <Card>
+              <RetentionProfile profile={report.profile}
+                subtitle={showsPeople ? undefined : "Totals and averages only. Student names and personal details stay with the Dean and the Department Head."} />
+            </Card>
+          )}
           <Card>
             <div className="ap-table-wrap">
               <table className="ap-table">
-                <thead><tr>{["Name", "Student No.", isMajor(program) ? "Major" : "Program", "Type", "Reason", "Date"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr></thead>
+                <thead>
+                  <tr>
+                    {[...(showsPeople ? ["Name", "Student No."] : ["#"]), isMajor(program) ? "Major" : "Program", "Type", "Reason", "Date",
+                      ...(showsPeople ? ["Student details"] : [])].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}
+                  </tr>
+                </thead>
                 <tbody>
-                  {records.map((r) => (
+                  {records.map((r, i) => (
                     <tr key={r.id}>
-                      <td className="py-3 px-4 strong">{r.student_name}</td>
-                      <td className="py-3 px-4">{r.student_no}</td>
+                      {showsPeople ? (
+                        <>
+                          <td className="py-3 px-4 strong">{r.student_name}</td>
+                          <td className="py-3 px-4">{r.student_no}</td>
+                        </>
+                      ) : <td className="py-3 px-4 strong">{i + 1}</td>}
                       <td className="py-3 px-4">{programText}</td>
                       <td className="py-3 px-4"><TypeBadge type={r.type} /></td>
                       <td className="py-3 px-4">{r.reason}</td>
                       <td className="py-3 px-4">{formatDate(r.record_date)}</td>
+                      {showsPeople && <td className="py-3 px-4" style={{ minWidth: "16rem" }}>{profileText(r)}</td>}
                     </tr>
                   ))}
                 </tbody>

@@ -4,6 +4,8 @@ import { useAcademic } from "../../context/AcademicContext";
 import { isMajor, programChip } from "../../lib/academic";
 import { formatDate, latestBy } from "../../lib/format";
 import RetentionTiles, { countTypes } from "../../components/RetentionTiles";
+import RetentionProfile from "../../components/RetentionProfile";
+import { profileOf, profileText } from "../../lib/retention";
 import { Card, Empty, Loading, PageHeader, Pills, SearchBox, TypeBadge } from "../../components/ui";
 
 export default function DeanRetention() {
@@ -39,6 +41,7 @@ export default function DeanRetention() {
       <PageHeader crumb="Retention" title="Retention" subtitle="Search and review student movement and reasons for leaving." />
 
       <Card><RetentionTiles counts={countTypes(records)} enrolled={enrolled} /></Card>
+      {records.length > 0 && <Card><RetentionProfile profile={profileOf(records)} /></Card>}
 
       <div className="ap-toolbar">
         <SearchBox value={query} onChange={setQuery} placeholder="Search student name or number…" />
@@ -51,7 +54,7 @@ export default function DeanRetention() {
             <table className="ap-table">
               <thead>
                 <tr>
-                  {["Name", "Student No.", major ? "Major" : "Program", "Type", "Reason", "Date"].map((h) => (
+                  {["Name", "Student No.", major ? "Major" : "Program", "Type", "Reason", "Date", "Student details"].map((h) => (
                     <th key={h} className="py-3 px-4">{h}</th>
                   ))}
                 </tr>
@@ -65,6 +68,7 @@ export default function DeanRetention() {
                     <td className="py-3 px-4"><TypeBadge type={r.type} /></td>
                     <td className="py-3 px-4">{r.reason}</td>
                     <td className="py-3 px-4">{formatDate(r.record_date)}</td>
+                    <td className="py-3 px-4" style={{ minWidth: "16rem" }}>{profileText(r)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -13,6 +13,9 @@ use Illuminate\Validation\ValidationException;
  * The retention report is the unit that gets approved:
  *   DH submits (pending) → Dean approves (dean_approved) → VPAA approves (approved).
  * Either reviewer can send it back (rejected); the DH then edits and resubmits.
+ *
+ * Students can leave at any time, so a program may send several reports in one
+ * period: each is a "batch" of the records added since the last submission.
  */
 class RetentionReportController extends Controller
 {
@@ -29,19 +32,34 @@ class RetentionReportController extends Controller
             ->whereIn('retention_report_id', $reports->pluck('id'))
             ->groupBy('retention_report_id', 'type')->get()->groupBy('retention_report_id');
 
+        $batches = $this->batchNumbers($reports);
+
         return $reports->map(fn($r) => array_merge($r->toArray(), [
             'type_counts' => ($perType[$r->id] ?? collect())->pluck('n', 'type'),
+            'batch' => $batches[$r->id] ?? 1,
         ]));
     }
 
     public function show(Request $request, RetentionReport $retentionReport)
     {
-        $this->authorizeView($request->user(), $retentionReport);
+        $user = $request->user();
+        $this->authorizeView($user, $retentionReport);
 
-        return $retentionReport->load(['school', 'program', 'academicPeriod', 'submitter:id,name', 'records']);
+        $retentionReport->load(['school', 'program', 'academicPeriod', 'submitter:id,name', 'records']);
+
+        // Totals and averages for everyone; personal details only for the DH and the Dean.
+        $profile = RetentionRecord::profileOf($retentionReport->records);
+        if (in_array($user->role, ['vpaa', 'president'], true)) {
+            $retentionReport->records->each->makeHidden(RetentionRecord::PRIVATE_FIELDS);
+        }
+
+        return array_merge($retentionReport->toArray(), [
+            'profile' => $profile,
+            'batch' => $this->batchNumbers(collect([$retentionReport]))[$retentionReport->id] ?? 1,
+        ]);
     }
 
-    // DH submits (or resubmits after a rejection) the period's report.
+    // DH submits the new records as a batch, or resubmits a returned batch.
     public function submit(Request $request)
     {
         $user = $request->user();
@@ -50,16 +68,15 @@ class RetentionReportController extends Controller
         $request->validate(['academic_period_id' => 'required|exists:academic_periods,id']);
         $periodId = (int) $request->academic_period_id;
 
-        $report = RetentionReport::where('program_id', $user->program_id)->where('academic_period_id', $periodId)->first();
-        if ($report && $report->status !== 'rejected') {
-            throw ValidationException::withMessages(['academic_period_id' => 'This period\'s retention report was already submitted.']);
-        }
+        // A returned batch is resubmitted (with any new drafts); otherwise the drafts become a new batch.
+        $report = RetentionReport::where('program_id', $user->program_id)->where('academic_period_id', $periodId)
+            ->where('status', 'rejected')->latest('id')->first();
 
         $drafts = RetentionRecord::where('program_id', $user->program_id)
             ->where('academic_period_id', $periodId)->whereNull('retention_report_id');
         $attached = $report ? $report->records()->count() : 0;
         if ($drafts->count() + $attached === 0) {
-            throw ValidationException::withMessages(['academic_period_id' => 'Add at least one retention record before submitting the report.']);
+            throw ValidationException::withMessages(['academic_period_id' => 'There are no new retention records to submit.']);
         }
 
         $report = DB::transaction(function () use ($report, $user, $periodId, $drafts) {
@@ -163,6 +180,27 @@ class RetentionReportController extends Controller
     }
 
     /* ------------------------------------------------------------------ */
+
+    // Batch 1, 2, 3 … of each program's reports within a period, oldest first.
+    private function batchNumbers($reports): array
+    {
+        if ($reports->isEmpty()) {
+            return [];
+        }
+
+        $numbers = [];
+        RetentionReport::whereIn('program_id', $reports->pluck('program_id')->unique())
+            ->whereIn('academic_period_id', $reports->pluck('academic_period_id')->unique())
+            ->orderBy('id')->get(['id', 'program_id', 'academic_period_id'])
+            ->groupBy(fn($r) => $r->program_id . '-' . $r->academic_period_id)
+            ->each(function ($group) use (&$numbers) {
+                foreach ($group->values() as $i => $r) {
+                    $numbers[$r->id] = $i + 1;
+                }
+            });
+
+        return $numbers;
+    }
 
     private function scope($query, $user): void
     {
