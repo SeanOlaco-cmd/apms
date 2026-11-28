@@ -1,7 +1,7 @@
 import { num } from "../lib/format";
+import { schoolColor } from "../lib/schoolColors";
 
-// Same colours as the bar charts (.s0 … .s5 in design.css).
-const COLORS = ["#8b1a3d", "#4aa3b5", "#d4a537", "#6a5acd", "#2f9e6e", "#d9693a", "#7a8b93", "#c0607a"];
+const TOP = -Math.PI / 2; // slices start at 12 o'clock
 
 function slicePath(cx, cy, r, start, end) {
   const x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
@@ -10,19 +10,22 @@ function slicePath(cx, cy, r, start, end) {
   return `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
 }
 
-// rows: [{ label, name?, value }]. Shows each slice's share in the legend.
+// rows: [{ label, name?, value, color? }]. A row labelled with a school code
+// (SCS, SED …) gets that school's colour. Shows each slice's share in the legend.
 export default function PieChart({ rows, size = 220, title = "Pie chart" }) {
-  const total = rows.reduce((t, r) => t + Number(r.value || 0), 0);
+  const values = rows.map((row) => Number(row.value || 0));
+  const total = values.reduce((t, v) => t + v, 0);
   if (!total) return null;
   const r = size / 2;
-  let angle = -Math.PI / 2;
+  const toAngle = (amount) => (amount / total) * Math.PI * 2;
 
   const slices = rows.map((row, i) => {
-    const value = Number(row.value || 0);
-    const sweep = (value / total) * Math.PI * 2;
-    const start = angle;
-    angle += sweep;
-    return { ...row, value, color: COLORS[i % COLORS.length], start, end: angle };
+    const before = values.slice(0, i).reduce((t, v) => t + v, 0);
+    const start = TOP + toAngle(before);
+    return {
+      ...row, value: values[i], color: row.color ?? schoolColor(row.label, i),
+      start, end: start + toAngle(values[i]),
+    };
   });
 
   return (

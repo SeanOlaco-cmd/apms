@@ -1,6 +1,7 @@
 import { ArrowLeft, CalendarDays, Info, Search, X } from "lucide-react";
 import { useAcademic } from "../context/AcademicContext";
 import { statusMeta, labelOf, RETENTION_TYPES } from "../lib/academic";
+import { SCHOOL_COLORS } from "../lib/schoolColors";
 
 /* ---------- page chrome ---------- */
 
@@ -220,19 +221,26 @@ export function RejectDialog({ title = "Reason for returning", value, onChange, 
 /* ---------- tiny charts ---------- */
 
 // rows: [{ label, values: [n, n] }], series: ["BSIT", "BSCS"] — grouped bars like the Dean overview.
+// When the series are school codes (SCS, SED …) each school gets its own colour.
 export function GroupedBars({ rows, series }) {
   const max = Math.max(1, ...rows.flatMap((r) => r.values));
+  const look = (i) => {
+    const color = SCHOOL_COLORS[series[i]];
+    return color ? { className: "", style: { background: color } } : { className: `s${i % 6}`, style: {} };
+  };
   return (
     <div>
       <div className="ap-legend">
-        {series.map((s, i) => <span key={s}><i className={`s${i % 6}`} />{s}</span>)}
+        {series.map((s, i) => <span key={s}><i className={look(i).className} style={look(i).style} />{s}</span>)}
       </div>
       <div className="ap-bars">
         {rows.map((r) => (
           <div key={r.label} className="ap-bar-row">
             <span className="font-semibold text-[var(--ink)]">{r.label}</span>
             <div className="ap-bar-stack">
-              {r.values.map((v, i) => <div key={i} className={`ap-bar s${i % 6}`} style={{ width: `${(v / max) * 100}%` }} />)}
+              {r.values.map((v, i) => (
+                <div key={i} className={`ap-bar ${look(i).className}`} style={{ ...look(i).style, width: `${(v / max) * 100}%` }} />
+              ))}
             </div>
             <span className="text-[var(--ink-2)] font-semibold tabular-nums">{r.values.join(" · ")}</span>
           </div>
