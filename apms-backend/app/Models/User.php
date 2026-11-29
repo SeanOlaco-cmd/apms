@@ -34,6 +34,10 @@ class User extends Authenticatable
         'security_a2',
         'must_change_password',
         'is_primary_admin',
+        'failed_logins',
+        'locked_until',
+        'last_login_at',
+        'last_login_ip',
     ];
 
     /**
@@ -61,6 +65,8 @@ class User extends Authenticatable
             'is_active' => 'boolean',
             'must_change_password' => 'boolean',
             'is_primary_admin' => 'boolean',
+            'locked_until' => 'datetime',
+            'last_login_at' => 'datetime',
         ];
     }
 

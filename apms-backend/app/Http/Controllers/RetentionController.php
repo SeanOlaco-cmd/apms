@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\EnrollmentData;
 use App\Models\RetentionRate;
 use App\Models\StudentCase;
@@ -9,16 +10,14 @@ use Illuminate\Http\Request;
 
 class RetentionController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = RetentionRate::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id)->where('program_id', $user->program_id);
-        }
+        $this->scopeSubmissions($query, $user);
 
         return $query->get();
     }
@@ -116,8 +115,10 @@ class RetentionController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(RetentionRate $retention)
+    public function show(Request $request, RetentionRate $retention)
     {
+        $this->authorizeSubmissionView($request->user(), $retention);
+
         return $retention->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -274,8 +275,10 @@ class RetentionController extends Controller
         return response()->json($retention);
     }
 
-    public function destroy(RetentionRate $retention)
+    public function destroy(Request $request, RetentionRate $retention)
     {
+        $this->authorizeSubmissionDelete($request->user(), $retention);
+
         $retention->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

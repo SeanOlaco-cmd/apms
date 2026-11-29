@@ -1,5 +1,5 @@
 import {
-  Award, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, Presentation, TrendingUp, UserMinus, Users,
+  Award, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, Presentation, ShieldCheck, TrendingUp, UserMinus, Users,
 } from "lucide-react";
 
 // A Dean whose school only has board-exam modules (SED, SAS) sees "Board Exams".
@@ -41,6 +41,7 @@ export function navFor(role, { modules = [] } = {}) {
         { label: "Overview", path: "/admin/dashboard", icon: LayoutDashboard },
         { label: "User Management", path: "/admin/users", icon: Users },
         { label: "Academic Periods", path: "/admin/academic-periods", icon: CalendarDays },
+        { label: "Security Log", path: "/admin/security", icon: ShieldCheck },
       ];
     default:
       return [];
@@ -65,4 +66,5 @@ export const accountLabel = (role, school) =>
     system_admin: "System Administrator",
   })[role] ?? "";
 
-export const HAS_BELL = ["department_head", "dean", "vpaa"];
+// The System Admin's bell shows locked-account alerts.
+export const HAS_BELL = ["department_head", "dean", "vpaa", "system_admin"];

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Program;
 use App\Models\School;
 use App\Models\User;
+use App\Support\PasswordPolicy;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -51,6 +52,8 @@ class UserController extends Controller
             'must_change_password' => true, // the admin knows this password, so the owner must change it
         ]);
 
+        PasswordPolicy::remember($user);
+
         return response()->json($user->load(['school', 'program']), 201);
     }
 
@@ -71,12 +74,12 @@ class UserController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'username' => ['sometimes', 'required', 'string', AuthController::USERNAME_RULE, Rule::unique('users', 'username')->ignore($user->id)],
             'email' => ['sometimes', 'nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
-            'password' => ['sometimes', 'required', AuthController::PASSWORD_RULE],
+            'password' => array_merge(['sometimes', 'required'],
+                PasswordPolicy::rules($request->input('username', $user->username), $request->input('name', $user->name))),
             'is_active' => 'sometimes|boolean',
         ], [
             'username.regex' => AuthController::USERNAME_MESSAGE,
             'username.unique' => 'That username is already taken.',
-            'password.regex' => AuthController::PASSWORD_MESSAGE,
         ]);
 
         if (array_key_exists('is_active', $data)) {
@@ -95,10 +98,16 @@ class UserController extends Controller
             // The owner must change it after logging in.
             $data['password'] = Hash::make($data['password']);
             $data['must_change_password'] = true;
+            // A new password also unlocks the account.
+            $data['failed_logins'] = 0;
+            $data['locked_until'] = null;
             $user->tokens()->delete();
         }
 
-        $user->update($data);
+        $user->forceFill($data)->save();
+        if (isset($data['password'])) {
+            PasswordPolicy::remember($user);
+        }
 
         return response()->json($user->load(['school', 'program']));
     }
@@ -113,11 +122,10 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'username' => ['required', 'string', AuthController::USERNAME_RULE, 'unique:users,username'],
             'email' => 'nullable|email|unique:users,email',
-            'password' => ['required', AuthController::PASSWORD_RULE],
+            'password' => array_merge(['required'], PasswordPolicy::rules($request->input('username'), $request->input('name'))),
         ], [
             'username.regex' => AuthController::USERNAME_MESSAGE,
             'username.unique' => 'That username is already taken.',
-            'password.regex' => AuthController::PASSWORD_MESSAGE,
         ]);
 
         $replacement = DB::transaction(function () use ($user, $data) {
@@ -137,10 +145,22 @@ class UserController extends Controller
             ]);
         });
 
+        PasswordPolicy::remember($replacement);
+
         return response()->json([
             'message' => "{$user->name} was replaced by {$replacement->name}.",
             'user' => $replacement->load(['school', 'program']),
         ], 201);
+    }
+
+    // Lets a locked account try again right away.
+    public function unlock(User $user)
+    {
+        abort_if($user->is_primary_admin, 404);
+
+        $user->forceFill(['failed_logins' => 0, 'locked_until' => null])->save();
+
+        return response()->json($user->load(['school', 'program']));
     }
 
     public function destroy(User $user)
@@ -161,14 +181,13 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'username' => ['required', 'string', AuthController::USERNAME_RULE, 'unique:users,username'],
             'email' => 'nullable|email|unique:users,email',
-            'password' => ['required', AuthController::PASSWORD_RULE],
+            'password' => array_merge(['required'], PasswordPolicy::rules($request->input('username'), $request->input('name'))),
             'role' => ['required', Rule::in(self::ROLES)],
             'school_id' => 'nullable|exists:schools,id',
             'program_id' => 'nullable|exists:programs,id',
         ], [
             'username.regex' => AuthController::USERNAME_MESSAGE,
             'username.unique' => 'That username is already taken.',
-            'password.regex' => AuthController::PASSWORD_MESSAGE,
         ]);
 
         $role = $data['role'];
@@ -202,7 +221,7 @@ class UserController extends Controller
     private function ensureSlotFree(string $role, $schoolId, $programId, ?int $ignoreId = null): void
     {
         $query = User::where('role', $role)->where('is_active', true)
-            ->when($ignoreId, fn($q) => $q->where('id', '!=', $ignoreId));
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId));
 
         match ($role) {
             'dean' => $query->where('school_id', $schoolId),

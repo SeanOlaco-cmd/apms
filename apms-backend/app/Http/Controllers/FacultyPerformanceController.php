@@ -2,22 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\FacultyPerformance;
 use Illuminate\Http\Request;
 
 class FacultyPerformanceController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = FacultyPerformance::with(['school', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id);
-            // faculty_performance/faculty_achievements are school-level (no program_id column)
-        }
+        $this->scopeSubmissions($query, $user, false);
 
         return $query->get();
     }
@@ -55,8 +53,10 @@ class FacultyPerformanceController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(FacultyPerformance $facultyPerformance)
+    public function show(Request $request, FacultyPerformance $facultyPerformance)
     {
+        $this->authorizeSubmissionView($request->user(), $facultyPerformance, false);
+
         return $facultyPerformance->load(['school', 'academicPeriod']);
     }
 
@@ -191,8 +191,10 @@ class FacultyPerformanceController extends Controller
         return response()->json($facultyPerformance);
     }
 
-    public function destroy(FacultyPerformance $facultyPerformance)
+    public function destroy(Request $request, FacultyPerformance $facultyPerformance)
     {
+        $this->authorizeSubmissionDelete($request->user(), $facultyPerformance);
+
         $facultyPerformance->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

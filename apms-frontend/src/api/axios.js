@@ -30,7 +30,8 @@ api.interceptors.response.use(
         if (error.response?.status === 401 && !isPublic) {
             clearSession();
             if (window.location.pathname !== '/login') {
-                window.location.href = '/login';
+                // e.g. the account signed in on another computer, or the admin reset it
+                window.location.href = '/login?ended=1';
             }
         }
         return Promise.reject(error);

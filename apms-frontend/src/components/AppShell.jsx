@@ -4,6 +4,7 @@ import { KeyRound } from "lucide-react";
 import { AcademicProvider, useAcademic } from "../context/AcademicContext";
 import AccountMenu from "./AccountMenu";
 import ChangePasswordForm from "./ChangePasswordForm";
+import IdleTimeout from "./IdleTimeout";
 import NotificationBell from "./NotificationBell";
 import { HAS_BELL, accountLabel, navFor, sidebarLabel } from "../lib/nav";
 import { getUser } from "../lib/session";
@@ -14,16 +15,22 @@ import logo from "../assets/school-logo.png";
 const SECRET_CLICKS = 5;
 const SECRET_WINDOW_MS = 2500;
 
-// Shown instead of the page when the System Admin gave this account a new
-// password (or it is a brand-new account): the owner must choose their own.
+// Shown instead of the page when the owner must choose a new password: a
+// brand-new account, one the System Admin reset, or a password that no longer
+// meets the security rules.
 function MustChangePassword({ onDone }) {
+  const weak = !!getUser()?.password_weak;
   return (
     <section className="ap-card" style={{ maxWidth: "32rem" }}>
       <div className="flex items-center gap-3 mb-3">
         <span className="ap-tile-icon tone-orange"><KeyRound size={20} /></span>
         <div>
           <h1 className="ap-card-title">Choose a new password</h1>
-          <p className="ap-hint" style={{ marginTop: 0 }}>Your password was set by the System Administrator. Pick your own before continuing.</p>
+          <p className="ap-hint" style={{ marginTop: 0 }}>
+            {weak
+              ? "Your password doesn't meet the new security rules. Choose a stronger one before continuing."
+              : "Your password was set by the System Administrator. Pick your own before continuing."}
+          </p>
         </div>
       </div>
       <ChangePasswordForm onChanged={onDone} currentLabel="Password you used to log in" />
@@ -54,6 +61,7 @@ function Shell({ role }) {
 
   return (
     <div className="ap-canvas">
+      <IdleTimeout />
       <header className="ap-header">
         <div className="ap-brand">
           <div className="ap-brand-logo" onClick={onLogoClick}>

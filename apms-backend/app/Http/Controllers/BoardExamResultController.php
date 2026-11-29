@@ -2,21 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\BoardExamResult;
 use Illuminate\Http\Request;
 
 class BoardExamResultController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = BoardExamResult::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id)->where('program_id', $user->program_id);
-        }
+        $this->scopeSubmissions($query, $user);
 
         return $query->get();
     }
@@ -55,8 +54,10 @@ class BoardExamResultController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(BoardExamResult $boardExamResult)
+    public function show(Request $request, BoardExamResult $boardExamResult)
     {
+        $this->authorizeSubmissionView($request->user(), $boardExamResult);
+
         return $boardExamResult->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -193,8 +194,10 @@ class BoardExamResultController extends Controller
         return response()->json($boardExamResult);
     }
 
-    public function destroy(BoardExamResult $boardExamResult)
+    public function destroy(Request $request, BoardExamResult $boardExamResult)
     {
+        $this->authorizeSubmissionDelete($request->user(), $boardExamResult);
+
         $boardExamResult->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

@@ -2,22 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\FacultyAchievement;
 use Illuminate\Http\Request;
 
 class AchievementController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = FacultyAchievement::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id);
-            // achievements are shown school-wide to every DH of that school
-        }
+        $this->scopeSubmissions($query, $user, false);
 
         return $query->get();
     }
@@ -65,8 +63,10 @@ class AchievementController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(FacultyAchievement $achievement)
+    public function show(Request $request, FacultyAchievement $achievement)
     {
+        $this->authorizeSubmissionView($request->user(), $achievement, false);
+
         return $achievement->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -211,8 +211,10 @@ class AchievementController extends Controller
         return response()->json($achievement);
     }
 
-    public function destroy(FacultyAchievement $achievement)
+    public function destroy(Request $request, FacultyAchievement $achievement)
     {
+        $this->authorizeSubmissionDelete($request->user(), $achievement);
+
         $achievement->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

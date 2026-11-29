@@ -283,9 +283,11 @@
 .ap-bell:hover { background: var(--card); }
 .ap-bell-count { position: absolute; top: -2px; right: -2px; background: #c0262d; color: #fff; font-size: 10px; font-weight: 700; border-radius: 999px; min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 .ap-readonly-value { font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+
 /* Year selector: group headings follow the light/dark theme */
 .ap-ay select optgroup { background: var(--tile); color: var(--muted); font-weight: 800; font-style: normal; }
 .ap-ay select option { background: var(--card); color: var(--ink); font-weight: 600; }
+
 /* ---------- President: pie chart ---------- */
 .ap-pie { display: flex; align-items: center; gap: 2rem; flex-wrap: wrap; }
 .ap-pie svg { flex: none; }
@@ -337,3 +339,12 @@
 .ap-present-cover { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 0.6rem; }
 .ap-present-cover h2 { font-size: 3rem; font-weight: 800; color: var(--ink); line-height: 1.1; }
 .ap-present-cover p { font-size: 1.3rem; color: var(--ink-2); }
+
+/* ---------- Password strength meter ---------- */
+.ap-pw { margin-top: 0.55rem; }
+.ap-pw-meter { display: flex; align-items: center; gap: 0.3rem; }
+.ap-pw-meter span { flex: 1; height: 0.35rem; border-radius: 999px; }
+.ap-pw-meter strong { font-size: 0.75rem; margin-left: 0.4rem; white-space: nowrap; }
+.ap-pw-list { list-style: none; margin: 0.45rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.15rem 0.8rem; }
+.ap-pw-list li { display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--muted); }
+.ap-pw-list li.ok { color: #1f9d61; }

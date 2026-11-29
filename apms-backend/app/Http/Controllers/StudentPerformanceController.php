@@ -2,21 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\StudentPerformance;
 use Illuminate\Http\Request;
 
 class StudentPerformanceController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = StudentPerformance::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id)->where('program_id', $user->program_id);
-        }
+        $this->scopeSubmissions($query, $user);
 
         return $query->get();
     }
@@ -57,8 +56,10 @@ class StudentPerformanceController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(StudentPerformance $studentPerformance)
+    public function show(Request $request, StudentPerformance $studentPerformance)
     {
+        $this->authorizeSubmissionView($request->user(), $studentPerformance);
+
         return $studentPerformance->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -195,8 +196,10 @@ class StudentPerformanceController extends Controller
         return response()->json($studentPerformance);
     }
 
-    public function destroy(StudentPerformance $studentPerformance)
+    public function destroy(Request $request, StudentPerformance $studentPerformance)
     {
+        $this->authorizeSubmissionDelete($request->user(), $studentPerformance);
+
         $studentPerformance->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

@@ -3,13 +3,20 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, User } from "lucide-react";
 import api from "../api/axios";
 import { HOME_BY_ROLE, setSession } from "../lib/session";
+import { PASSWORD_MAX, passwordOk } from "../lib/account";
+import PasswordStrength from "../components/PasswordStrength";
 import schoolLogo from "../assets/school-logo.png";
 import campus from "../assets/background.jpg";
 
-const PASSWORD_PATTERN = /^[A-Za-z0-9_@$!%*#?&.\-]{7,12}$/;
 const firstError = (err, fallback) =>
   (err?.response?.data?.errors && Object.values(err.response.data.errors)[0]?.[0])
   || err?.response?.data?.message || fallback;
+
+// Why the user landed back on the login page (see api/axios.js and IdleTimeout).
+const ENDED = {
+  idle: "You were signed out after 30 minutes without activity.",
+  1: "Your session ended. This happens when your account signs in on another computer or the System Administrator changes it. Please sign in again.",
+};
 
 function PasswordInput({ id, value, onChange, placeholder, autoComplete }) {
   const [show, setShow] = useState(false);
@@ -17,7 +24,8 @@ function PasswordInput({ id, value, onChange, placeholder, autoComplete }) {
     <div className="ap-input-icon">
       <LockKeyhole size={17} aria-hidden="true" />
       <input id={id} className="ap-input" type={show ? "text" : "password"} autoComplete={autoComplete} required
-        value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} style={{ paddingRight: "2.8rem" }} />
+        value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={PASSWORD_MAX}
+        style={{ paddingRight: "2.8rem" }} />
       <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
         {show ? <EyeOff size={17} /> : <Eye size={17} />}
       </button>
@@ -53,8 +61,8 @@ function ForgotPassword({ onBack, onDone }) {
     e.preventDefault();
     setError("");
     if (form.new_password !== form.new_password_confirmation) { setError("The new passwords don't match."); return; }
-    if (!PASSWORD_PATTERN.test(form.new_password)) {
-      setError("Password must be 7–12 characters: letters, numbers and _ @ $ ! % * # ? & . -");
+    if (!passwordOk(form.new_password, { username: username.trim() })) {
+      setError("The new password doesn't meet all the requirements yet.");
       return;
     }
     setBusy(true);
@@ -102,7 +110,8 @@ function ForgotPassword({ onBack, onDone }) {
           ))}
           <div>
             <label className="ap-label" htmlFor="forgot-new">New password</label>
-            <PasswordInput id="forgot-new" value={form.new_password} onChange={set("new_password")} autoComplete="new-password" placeholder="7–12 characters" />
+            <PasswordInput id="forgot-new" value={form.new_password} onChange={set("new_password")} autoComplete="new-password" placeholder="8 or more characters" />
+            <PasswordStrength password={form.new_password} who={{ username: username.trim() }} />
           </div>
           <div>
             <label className="ap-label" htmlFor="forgot-confirm">Confirm new password</label>
@@ -114,7 +123,7 @@ function ForgotPassword({ onBack, onDone }) {
         </form>
       )}
       <p className="ap-hint" style={{ marginTop: "1.2rem" }}>
-        No security questions set? Ask the System Administrator to give you a new password.
+        Can't answer the questions, or don't recognize them? Ask the System Administrator to give you a new password.
       </p>
     </>
   );
@@ -128,7 +137,8 @@ export default function Login() {
   const [forgot, setForgot] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const [notice, setNotice] = useState(location.state?.message ?? "");
+  const ended = new URLSearchParams(location.search).get("ended");
+  const [notice, setNotice] = useState(location.state?.message ?? ENDED[ended] ?? "");
 
   const handleLogin = async (e) => {
     e.preventDefault();

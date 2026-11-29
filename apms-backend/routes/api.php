@@ -17,9 +17,11 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProgramController;
 use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\SchoolController;
+use App\Http\Controllers\SecurityLogController;
 use App\Http\Controllers\ShifteeTransfereeController;
 use App\Http\Controllers\StudentPerformanceController;
 use App\Http\Controllers\UserController;
+use App\Http\Middleware\LogActivity;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\StudentCaseController;
 
@@ -28,7 +30,8 @@ Route::middleware('throttle:10,1')->post('/login', [AuthController::class, 'logi
 Route::middleware('throttle:10,1')->post('/forgot-password/questions', [AuthController::class, 'forgotQuestions']);
 Route::middleware('throttle:5,1')->post('/forgot-password/reset', [AuthController::class, 'forgotReset']);
 
-Route::middleware('auth:sanctum')->group(function () {
+// Every change made while signed in is written to the activity log (LogActivity).
+Route::middleware(['auth:sanctum', LogActivity::class])->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
@@ -136,6 +139,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::middleware('role:system_admin')->get('/users/{user}', [UserController::class, 'show']);
     Route::middleware('role:system_admin')->post('/users', [UserController::class, 'store']);
     Route::middleware('role:system_admin')->post('/users/{user}/replace', [UserController::class, 'replace']);
+    Route::middleware('role:system_admin')->post('/users/{user}/unlock', [UserController::class, 'unlock']);
+
+    // Security: login history and activity log (System Admin only).
+    Route::middleware('role:system_admin')->get('/security/logins', [SecurityLogController::class, 'logins']);
+    Route::middleware('role:system_admin')->get('/security/activity', [SecurityLogController::class, 'activity']);
     Route::middleware('role:system_admin')->put('/users/{user}', [UserController::class, 'update']);
     Route::middleware('role:system_admin')->patch('/users/{user}', [UserController::class, 'update']);
     Route::middleware('role:system_admin')->delete('/users/{user}', [UserController::class, 'destroy']);

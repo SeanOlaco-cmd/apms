@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\EnrollmentData;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -9,19 +10,16 @@ use Illuminate\Validation\ValidationException;
 
 class EnrollmentController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = EnrollmentData::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id)->where('program_id', $user->program_id);
-        } elseif ($user->role === 'vpaa') {
+        $this->scopeSubmissions($query, $user);
+        if ($user->role === 'vpaa') {
             $query->whereIn('status', ['dean_approved', 'approved']);
-        } elseif ($user->role === 'president') {
-            $query->where('status', 'approved');
         }
 
         return $query->get();
@@ -104,8 +102,10 @@ class EnrollmentController extends Controller
         return response()->json($record->load(['school', 'program', 'academicPeriod']), 201);
     }
 
-    public function show(EnrollmentData $enrollment)
+    public function show(Request $request, EnrollmentData $enrollment)
     {
+        $this->authorizeSubmissionView($request->user(), $enrollment);
+
         return $enrollment->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -227,8 +227,10 @@ class EnrollmentController extends Controller
         return response()->json($enrollment);
     }
 
-    public function destroy(EnrollmentData $enrollment)
+    public function destroy(Request $request, EnrollmentData $enrollment)
     {
+        $this->authorizeSubmissionDelete($request->user(), $enrollment);
+
         $enrollment->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

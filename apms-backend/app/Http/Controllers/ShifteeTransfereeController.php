@@ -2,21 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ScopesSubmissions;
 use App\Models\ShifteeTransfereeData;
 use Illuminate\Http\Request;
 
 class ShifteeTransfereeController extends Controller
 {
+    use ScopesSubmissions;
+
     public function index(Request $request)
     {
         $query = ShifteeTransfereeData::with(['school', 'program', 'academicPeriod']);
         $user = $request->user();
 
-        if ($user->role === 'dean') {
-            $query->where('school_id', $user->school_id);
-        } elseif ($user->role === 'department_head') {
-            $query->where('school_id', $user->school_id)->where('program_id', $user->program_id);
-        }
+        $this->scopeSubmissions($query, $user);
 
         return $query->get();
     }
@@ -55,8 +54,10 @@ class ShifteeTransfereeController extends Controller
         return response()->json($data, 201);
     }
 
-    public function show(ShifteeTransfereeData $shifteeTransfereeData)
+    public function show(Request $request, ShifteeTransfereeData $shifteeTransfereeData)
     {
+        $this->authorizeSubmissionView($request->user(), $shifteeTransfereeData);
+
         return $shifteeTransfereeData->load(['school', 'program', 'academicPeriod']);
     }
 
@@ -191,8 +192,10 @@ class ShifteeTransfereeController extends Controller
         return response()->json($shifteeTransfereeData);
     }
 
-    public function destroy(ShifteeTransfereeData $shifteeTransfereeData)
+    public function destroy(Request $request, ShifteeTransfereeData $shifteeTransfereeData)
     {
+        $this->authorizeSubmissionDelete($request->user(), $shifteeTransfereeData);
+
         $shifteeTransfereeData->delete();
         return response()->json(['message' => 'Deleted successfully']);
     }

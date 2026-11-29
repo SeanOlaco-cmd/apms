@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Plus, RefreshCw, Save, X } from "lucide-react";
+import { LockOpen, Plus, RefreshCw, Save, X } from "lucide-react";
 import api from "../../api/axios";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { PASSWORD_HINT, PASSWORD_PATTERN, USERNAME_HINT, USERNAME_PATTERN, firstError } from "../../lib/account";
+import { PASSWORD_MAX, USERNAME_HINT, USERNAME_PATTERN, firstError, passwordOk } from "../../lib/account";
+import PasswordStrength from "../../components/PasswordStrength";
 import { getUser } from "../../lib/session";
 import { programChip } from "../../lib/academic";
 import {
@@ -27,6 +28,11 @@ const slotKey = (u) => ({
   dean: `dean:${u.school_id}`,
   department_head: `dh:${u.program_id}`,
 }[u.role] ?? u.role);
+
+const isLocked = (u) => !!u.locked_until && new Date(u.locked_until) > new Date();
+const lastLogin = (u) => (u.last_login_at
+  ? new Date(u.last_login_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
+  : "Never");
 
 const positionText = (u) => [roleLabel(u.role), u.school?.code, u.program ? programChip(u.program) : null].filter(Boolean).join(" · ");
 
@@ -62,10 +68,11 @@ export default function SystemAdminUsers() {
   const close = () => { setMode(null); setTarget(null); setForm(emptyForm); setError(""); };
 
   const usernameOk = USERNAME_PATTERN.test(form.username);
-  const passwordOk = PASSWORD_PATTERN.test(form.password);
+  const who = { username: form.username || target?.username || "", name: form.name || target?.name || "" };
+  const passwordGood = passwordOk(form.password, who);
   const canSave = !busy && form.name.trim() && usernameOk && (
-    mode === "edit" ? (!form.password || passwordOk)
-      : passwordOk && (mode === "replace" || ((!needsSchool || form.school_id) && (!needsProgram || form.program_id)))
+    mode === "edit" ? (!form.password || passwordGood)
+      : passwordGood && (mode === "replace" || ((!needsSchool || form.school_id) && (!needsProgram || form.program_id)))
   );
 
   const save = async () => {
@@ -90,6 +97,17 @@ export default function SystemAdminUsers() {
       setError(firstError(err, "Could not save. Please check all fields."));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const unlock = async (u) => {
+    setError(""); setSuccess("");
+    try {
+      await api.post(`/users/${u.id}/unlock`);
+      setSuccess(`${u.name} can log in again.`);
+      reload();
+    } catch (err) {
+      setError(firstError(err, `Could not unlock ${u.name}.`));
     }
   };
 
@@ -155,9 +173,11 @@ export default function SystemAdminUsers() {
             <Field label="Email (optional)">
               <input type="email" className="ap-input" value={form.email} onChange={(e) => set("email")(e.target.value)} placeholder="name@cct.edu.ph" />
             </Field>
-            <Field label={mode === "edit" ? "New password (leave blank to keep)" : "Initial password"} hint={PASSWORD_HINT}>
-              <input type="password" className="ap-input" autoComplete="new-password" maxLength={12}
+            <Field label={mode === "edit" ? "New password (leave blank to keep)" : "Initial password"}
+              hint={form.password ? "" : "The owner must change it the first time they log in."}>
+              <input type="password" className="ap-input" autoComplete="new-password" maxLength={PASSWORD_MAX}
                 value={form.password} onChange={(e) => set("password")(e.target.value)} />
+              <PasswordStrength password={form.password} who={who} />
             </Field>
 
             {mode === "new" ? (
@@ -204,7 +224,7 @@ export default function SystemAdminUsers() {
           <div className="ap-table-wrap">
             <table className="ap-table">
               <thead>
-                <tr>{["Name", "Username", "Role", "School", "Program", "Status", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
+                <tr>{["Name", "Username", "Role", "School", "Program", "Last login", "Status", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {rows.map((u) => (
@@ -214,12 +234,15 @@ export default function SystemAdminUsers() {
                     <td className="py-3 px-4">{roleLabel(u.role)}</td>
                     <td className="py-3 px-4">{u.school?.code ?? "—"}</td>
                     <td className="py-3 px-4">{u.program ? programChip(u.program) : "—"}</td>
+                    <td className="py-3 px-4" title={u.last_login_ip ? `From ${u.last_login_ip}` : ""}>{lastLogin(u)}</td>
                     <td className="py-3 px-4">
                       <span className={`ap-badge ${u.is_active ? "b-approved" : "b-neutral"}`}>{u.is_active ? "Active" : "Inactive"}</span>
+                      {isLocked(u) && <span className="ap-badge b-rejected" style={{ marginLeft: "0.35rem" }}>Locked</span>}
                       {u.must_change_password && u.is_active ? <p className="ap-hint">Must change password</p> : null}
                     </td>
                     <td className="py-3 px-4">
                       <div className="flex gap-2">
+                        {isLocked(u) && <Button small icon={LockOpen} onClick={() => unlock(u)}>Unlock</Button>}
                         {u.is_active && <Button small variant="ghost" onClick={() => open("edit", u)}>Edit</Button>}
                         {u.is_active && u.id !== me?.id && (
                           <Button small variant="reject" icon={RefreshCw} onClick={() => open("replace", u)}>Replace</Button>
