@@ -36,6 +36,7 @@ import SystemAdminUsers from './pages/admin/SystemAdminUsers'
 import AdminAcademicPeriods from './pages/admin/AdminAcademicPeriods'
 import SystemAdminBackup from './pages/admin/SystemAdminBackup'
 import SystemAdminSecurity from './pages/admin/SystemAdminSecurity'
+import SystemAdminPasswordRequests from './pages/admin/SystemAdminPasswordRequests'
 
 function App() {
   return (
@@ -102,6 +103,7 @@ function App() {
         <Route path="academic-periods" element={<AdminAcademicPeriods />} />
         <Route path="backup" element={<SystemAdminBackup />} />
         <Route path="security" element={<SystemAdminSecurity />} />
+        <Route path="password-requests" element={<SystemAdminPasswordRequests />} />
         <Route path="change-password" element={<ChangePassword />} />
       </Route>
 

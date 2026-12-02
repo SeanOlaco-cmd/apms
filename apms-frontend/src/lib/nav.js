@@ -1,5 +1,5 @@
 import {
-  Award, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, LayoutDashboard, Presentation, ShieldCheck, TrendingUp, UserMinus, Users,
+  Award, Briefcase, CalendarDays, ClipboardCheck, ClipboardList, KeyRound, LayoutDashboard, Presentation, ShieldCheck, TrendingUp, UserMinus, Users,
 } from "lucide-react";
 
 // A Dean whose school only has board-exam modules (SED, SAS) sees "Board Exams".
@@ -40,6 +40,7 @@ export function navFor(role, { modules = [] } = {}) {
       return [
         { label: "Overview", path: "/admin/dashboard", icon: LayoutDashboard },
         { label: "User Management", path: "/admin/users", icon: Users },
+        { label: "Password Requests", path: "/admin/password-requests", icon: KeyRound },
         { label: "Academic Periods", path: "/admin/academic-periods", icon: CalendarDays },
         { label: "Security Log", path: "/admin/security", icon: ShieldCheck },
       ];

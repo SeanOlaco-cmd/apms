@@ -28,6 +28,7 @@ class LogActivity
         'schools' => 'school',
         'programs' => 'program',
         'student-cases' => 'student case',
+        'password-requests' => 'password reset request',
     ];
 
     // Changes not worth logging (or logged elsewhere, like logout in the login history).
@@ -102,10 +103,11 @@ class LogActivity
         return match (true) {
             $uri === 'change-password' => ['changed', 'own password'],
             $uri === 'profile/username' => ['changed', 'own username'],
-            $uri === 'profile/security-questions' => ['updated', 'own security questions'],
             $uri === 'profile/avatar' => [$method === 'DELETE' ? 'removed' : 'updated', 'own profile photo'],
             str_ends_with($uri, '/replace') => ['replaced', $subject],
             str_ends_with($uri, '/unlock') => ['unlocked', $subject],
+            str_ends_with($uri, '/approve') => ['approved', $subject],
+            str_ends_with($uri, '/deny') => ['denied', $subject],
             str_ends_with($uri, '/download') => ['downloaded', $subject],
             str_contains($uri, 'restore') => ['restored data from', $subject],
             $uri === 'dept-achievements/batch' => ['submitted ' . count((array) $request->input('people', [])), 'achievement records'],
@@ -123,6 +125,9 @@ class LogActivity
         if ($first === 'users' && $model) {
             $extra = $request->filled('password') && $request->method() !== 'POST' ? ', new password set' : '';
             return " ({$model->name}, @{$model->username}{$extra})";
+        }
+        if ($first === 'password-requests' && $model) {
+            return " (@{$model->username})";
         }
         if ($first === 'backups') {
             $file = $request->route('filename') ?? $request->input('name');

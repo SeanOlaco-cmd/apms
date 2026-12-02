@@ -17,11 +17,12 @@ const EVENTS = {
   locked: ["Account locked", "b-rejected"],
   blocked: ["Blocked (locked/inactive)", "b-rejected"],
   logout: ["Signed out", "b-neutral"],
+  reset_requested: ["Asked for reset", "b-awaiting"],
   password_reset: ["Password reset", "b-awaiting"],
 };
 const EVENT_PILLS = [{ value: "", label: "All" }, ...Object.entries(EVENTS).map(([value, [label]]) => ({ value, label }))];
 
-const ACTIONS = ["approved", "returned", "submitted", "created", "updated", "corrected", "deleted", "replaced", "unlocked", "changed", "restored", "downloaded"];
+const ACTIONS = ["approved", "returned", "submitted", "created", "updated", "corrected", "deleted", "replaced", "unlocked", "denied", "changed", "restored", "downloaded"];
 const ACTION_PILLS = [{ value: "", label: "All" }, ...ACTIONS.map((a) => ({ value: a, label: a[0].toUpperCase() + a.slice(1) }))];
 
 const ROLES = { department_head: "Dept. Head", dean: "Dean", vpaa: "VPAA", president: "President", system_admin: "System Admin" };

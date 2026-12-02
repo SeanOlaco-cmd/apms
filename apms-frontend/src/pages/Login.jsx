@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Send, ShieldCheck, User } from "lucide-react";
 import api from "../api/axios";
 import { HOME_BY_ROLE, setSession } from "../lib/session";
-import { PASSWORD_MAX, passwordOk } from "../lib/account";
-import PasswordStrength from "../components/PasswordStrength";
+import { PASSWORD_MAX } from "../lib/account";
 import schoolLogo from "../assets/school-logo.png";
 import campus from "../assets/background.jpg";
 
@@ -33,44 +32,24 @@ function PasswordInput({ id, value, onChange, placeholder, autoComplete }) {
   );
 }
 
-// "Forgot password?": username, then the account's two security questions, then a new password.
-function ForgotPassword({ onBack, onDone }) {
-  const [step, setStep] = useState("username"); // username | answers
+// "Forgot password?": sends a request to the System Administrator, who checks who it is
+// and hands over a temporary password in person. The reply is the same whether or not
+// the username exists, so this screen can't be used to find usernames.
+function ForgotPassword({ onBack }) {
   const [username, setUsername] = useState("");
-  const [questions, setQuestions] = useState([]);
-  const [form, setForm] = useState({ answer_1: "", answer_2: "", new_password: "", new_password_confirmation: "" });
+  const [note, setNote] = useState("");
+  const [sent, setSent] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
-  const findQuestions = async (e) => {
+  const send = async (e) => {
     e.preventDefault();
     setBusy(true); setError("");
     try {
-      const res = await api.post("/forgot-password/questions", { username: username.trim() });
-      setQuestions(res.data.questions);
-      setStep("answers");
+      const res = await api.post("/forgot-password", { username: username.trim(), note: note.trim() });
+      setSent(res.data.message);
     } catch (err) {
-      setError(err.response?.status === 429 ? "Too many tries. Wait a minute and try again." : firstError(err, "Could not find that account."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const reset = async (e) => {
-    e.preventDefault();
-    setError("");
-    if (form.new_password !== form.new_password_confirmation) { setError("The new passwords don't match."); return; }
-    if (!passwordOk(form.new_password, { username: username.trim() })) {
-      setError("The new password doesn't meet all the requirements yet.");
-      return;
-    }
-    setBusy(true);
-    try {
-      await api.post("/forgot-password/reset", { username: username.trim(), ...form });
-      onDone("Password reset. Log in with your new password.");
-    } catch (err) {
-      setError(err.response?.status === 429 ? "Too many tries. Wait a minute and try again." : firstError(err, "Could not reset the password."));
+      setError(err.response?.status === 429 ? "Too many requests. Wait a minute and try again." : firstError(err, "Could not send the request."));
     } finally {
       setBusy(false);
     }
@@ -80,51 +59,43 @@ function ForgotPassword({ onBack, onDone }) {
     <>
       <button type="button" className="ap-crumb" onClick={onBack}><ArrowLeft size={14} /> Back to sign in</button>
       <h1 className="ap-title" style={{ fontSize: "1.6rem", marginTop: "0.4rem" }}>Forgot password</h1>
-      <p className="ap-subtitle" style={{ margin: "0.4rem 0 1.4rem" }}>
-        {step === "username" ? "Enter your username to see your security questions." : "Answer your two questions, then choose a new password."}
-      </p>
-      {error && <div className="ap-notice ap-notice-error" role="alert" style={{ marginBottom: "1rem" }}><span>{error}</span></div>}
 
-      {step === "username" ? (
-        <form onSubmit={findQuestions} style={{ display: "grid", gap: "1.1rem" }}>
-          <div>
-            <label className="ap-label" htmlFor="forgot-username">Username</label>
-            <div className="ap-input-icon">
-              <User size={17} aria-hidden="true" />
-              <input id="forgot-username" className="ap-input" required autoComplete="username"
-                value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. dh.bsit" />
-            </div>
-          </div>
-          <button type="submit" className="ap-btn ap-btn-primary" disabled={busy} style={{ justifyContent: "center", width: "100%", height: "2.9rem" }}>
-            {busy ? "Checking…" : "Continue"} <ArrowRight size={17} aria-hidden="true" />
+      {sent ? (
+        <>
+          <div className="ap-notice ap-notice-success" role="status" style={{ margin: "1rem 0 1.2rem" }}><span>{sent}</span></div>
+          <p className="ap-hint">
+            You will get a temporary password. After you sign in with it, APMS will ask you to choose your own new password.
+          </p>
+          <button type="button" className="ap-btn ap-btn-primary" onClick={onBack} style={{ justifyContent: "center", width: "100%", height: "2.9rem", marginTop: "1.2rem" }}>
+            Back to sign in
           </button>
-        </form>
+        </>
       ) : (
-        <form onSubmit={reset} style={{ display: "grid", gap: "1rem" }}>
-          {questions.map((q, i) => (
-            <div key={q}>
-              <label className="ap-label" htmlFor={`answer-${i}`}>{q}</label>
-              <input id={`answer-${i}`} className="ap-input" required autoComplete="off"
-                value={form[`answer_${i + 1}`]} onChange={(e) => set(`answer_${i + 1}`)(e.target.value)} />
+        <>
+          <p className="ap-subtitle" style={{ margin: "0.4rem 0 1.4rem" }}>
+            Send a request to the System Administrator. They will confirm it is you and give you a temporary password.
+          </p>
+          {error && <div className="ap-notice ap-notice-error" role="alert" style={{ marginBottom: "1rem" }}><span>{error}</span></div>}
+          <form onSubmit={send} style={{ display: "grid", gap: "1.1rem" }}>
+            <div>
+              <label className="ap-label" htmlFor="forgot-username">Username</label>
+              <div className="ap-input-icon">
+                <User size={17} aria-hidden="true" />
+                <input id="forgot-username" className="ap-input" required autoComplete="username" maxLength={50}
+                  value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. dh.bsit" />
+              </div>
             </div>
-          ))}
-          <div>
-            <label className="ap-label" htmlFor="forgot-new">New password</label>
-            <PasswordInput id="forgot-new" value={form.new_password} onChange={set("new_password")} autoComplete="new-password" placeholder="8 or more characters" />
-            <PasswordStrength password={form.new_password} who={{ username: username.trim() }} />
-          </div>
-          <div>
-            <label className="ap-label" htmlFor="forgot-confirm">Confirm new password</label>
-            <PasswordInput id="forgot-confirm" value={form.new_password_confirmation} onChange={set("new_password_confirmation")} autoComplete="new-password" placeholder="Type it again" />
-          </div>
-          <button type="submit" className="ap-btn ap-btn-primary" disabled={busy} style={{ justifyContent: "center", width: "100%", height: "2.9rem" }}>
-            {busy ? "Saving…" : "Reset Password"} <KeyRound size={17} aria-hidden="true" />
-          </button>
-        </form>
+            <div>
+              <label className="ap-label" htmlFor="forgot-note">Note for the System Admin (optional)</label>
+              <textarea id="forgot-note" className="ap-textarea" rows={2} maxLength={255}
+                value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. your office or how to reach you" />
+            </div>
+            <button type="submit" className="ap-btn ap-btn-primary" disabled={busy || !username.trim()} style={{ justifyContent: "center", width: "100%", height: "2.9rem" }}>
+              {busy ? "Sending…" : "Send Request"} <Send size={17} aria-hidden="true" />
+            </button>
+          </form>
+        </>
       )}
-      <p className="ap-hint" style={{ marginTop: "1.2rem" }}>
-        Can't answer the questions, or don't recognize them? Ask the System Administrator to give you a new password.
-      </p>
     </>
   );
 }
@@ -174,8 +145,7 @@ export default function Login() {
       <section className="ap-login-pane">
         <div className="ap-login-card">
           {forgot ? (
-            <ForgotPassword onBack={() => setForgot(false)}
-              onDone={(msg) => { setForgot(false); setNotice(msg); setPassword(""); setError(""); }} />
+            <ForgotPassword onBack={() => { setForgot(false); setError(""); }} />
           ) : (
             <>
               <p className="ap-eyebrow">City College of Tagaytay</p>

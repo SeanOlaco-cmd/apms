@@ -10,25 +10,14 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    // The questions a user can pick for "Forgot password?". Kept simple on purpose.
-    public const SECURITY_QUESTIONS = [
-        'What is the name of your first pet?',
-        'What is your favorite food?',
-        'What is your mother\'s first name?',
-        'In what town or city were you born?',
-        'What is your favorite color?',
-        'What was the name of your elementary school?',
-    ];
-
     // Usernames: 3-20 characters, letters, numbers, dot or underscore (e.g. dh.bsit).
     public const USERNAME_RULE = 'regex:/^[A-Za-z0-9_.]{3,20}$/';
     public const USERNAME_MESSAGE = 'Username must be 3-20 characters: letters, numbers, dots and underscores only.';
 
-    // Wrong passwords (or security answers) in a row before an account locks, and for how long.
+    // Wrong passwords in a row before an account locks, and for how long.
     public const MAX_ATTEMPTS = 5;
     public const LOCK_MINUTES = 15;
 
@@ -169,111 +158,6 @@ class AuthController extends Controller
         return response()->json(['username' => $user->username]);
     }
 
-    // The user picks two questions and answers them, from their Profile.
-    public function updateSecurityQuestions(Request $request)
-    {
-        $user = $request->user();
-
-        $request->validate([
-            'current_password' => 'required',
-            'question_1' => ['required', Rule::in(self::SECURITY_QUESTIONS)],
-            'answer_1' => 'required|string|max:100',
-            'question_2' => ['required', Rule::in(self::SECURITY_QUESTIONS), 'different:question_1'],
-            'answer_2' => 'required|string|max:100',
-        ], ['question_2.different' => 'Pick two different questions.']);
-
-        if (! Hash::check($request->current_password, $user->password)) {
-            throw ValidationException::withMessages(['current_password' => 'Current password is incorrect.']);
-        }
-
-        $user->update([
-            'security_q1' => $request->question_1,
-            'security_a1' => Hash::make($this->normalize($request->answer_1)),
-            'security_q2' => $request->question_2,
-            'security_a2' => Hash::make($this->normalize($request->answer_2)),
-        ]);
-
-        return response()->json(['message' => 'Security questions saved.', 'user' => $this->payload($user)]);
-    }
-
-    // Forgot password, step 1: show the user's two questions.
-    public function forgotQuestions(Request $request)
-    {
-        $request->validate(['username' => 'required|string']);
-
-        $username = trim($request->username);
-        $user = User::where('username', $username)->where('is_active', true)->first();
-
-        // Unknown usernames (and accounts with no questions set) get two made-up but
-        // believable questions, always the same ones for that username. Any answer
-        // is then "wrong", so this screen can't be used to find real usernames.
-        if (! $user || ! $user->security_q1 || ! $user->security_a1) {
-            return response()->json(['questions' => $this->ghostQuestions($username)]);
-        }
-
-        return response()->json(['questions' => [$user->security_q1, $user->security_q2]]);
-    }
-
-    // Forgot password, step 2: check both answers and set the new password.
-    // Wrong answers count toward the same lockout as wrong passwords.
-    public function forgotReset(Request $request)
-    {
-        $request->validate([
-            'username' => 'required|string',
-            'answer_1' => 'required|string',
-            'answer_2' => 'required|string',
-            'new_password' => 'required|confirmed',
-        ], ['new_password.confirmed' => 'The new passwords don\'t match.']);
-
-        $username = trim($request->username);
-        $user = User::where('username', $username)->where('is_active', true)->first();
-
-        // No such account (or no questions set): behave exactly like wrong answers.
-        if (! $user || ! $user->security_a1 || ! $user->security_a2) {
-            Hash::check($request->answer_1, self::DUMMY_HASH);
-            Hash::check($request->answer_2, self::DUMMY_HASH);
-            if ($message = $this->ghostLockedMessage($username)) {
-                LoginEvent::record($request, 'blocked', null, $username);
-                throw ValidationException::withMessages(['answer_1' => $message]);
-            }
-            $left = $this->ghostFailure($username);
-            LoginEvent::record($request, $left === 0 ? 'locked' : 'failed', null, $username);
-            throw ValidationException::withMessages([
-                'answer_1' => $left === 0 ? $this->lockMessageFor(self::LOCK_MINUTES) : 'One or both answers are wrong.',
-            ]);
-        }
-
-        if ($this->isLocked($user)) {
-            LoginEvent::record($request, 'blocked', $user);
-            throw ValidationException::withMessages(['answer_1' => $this->lockedMessage($user)]);
-        }
-
-        $ok = Hash::check($this->normalize($request->answer_1), $user->security_a1)
-            && Hash::check($this->normalize($request->answer_2), $user->security_a2);
-
-        if (! $ok) {
-            if ($this->registerFailure($request, $user)) {
-                throw ValidationException::withMessages(['answer_1' => $this->lockedMessage($user)]);
-            }
-            throw ValidationException::withMessages(['answer_1' => 'One or both answers are wrong.']);
-        }
-
-        $request->validate(['new_password' => PasswordPolicy::rules($user->username, $user->name)]);
-        PasswordPolicy::assertNotReused($user, $request->new_password, 'new_password');
-
-        $user->forceFill([
-            'password' => Hash::make($request->new_password),
-            'must_change_password' => false,
-            'failed_logins' => 0,
-            'locked_until' => null,
-        ])->save();
-        PasswordPolicy::remember($user);
-        $user->tokens()->delete(); // anyone still signed in with the old password is signed out
-        LoginEvent::record($request, 'password_reset', $user);
-
-        return response()->json(['message' => 'Password reset. You can now log in with your new password.']);
-    }
-
     public function uploadAvatar(Request $request)
     {
         $request->validate(['avatar' => 'required|image|max:2048']);
@@ -362,18 +246,7 @@ class AuthController extends Controller
         return self::MAX_ATTEMPTS - $count;
     }
 
-    // Two different questions, always the same pair for the same username.
-    private function ghostQuestions(string $username): array
-    {
-        $list = self::SECURITY_QUESTIONS;
-        $seed = crc32(mb_strtolower($username) . '|' . config('app.key'));
-        $first = $seed % count($list);
-        $second = ($first + 1 + intdiv($seed, count($list)) % (count($list) - 1)) % count($list);
-
-        return [$list[$first], $list[$second]];
-    }
-
-    // Counts a wrong password or answer. Returns true when this locked the account.
+    // Counts a wrong password. Returns true when this locked the account.
     private function registerFailure(Request $request, User $user): bool
     {
         $user->failed_logins = $user->failed_logins + 1;
@@ -398,12 +271,6 @@ class AuthController extends Controller
         return true;
     }
 
-    // Answers are compared without caring about capitals or extra spaces.
-    private function normalize(string $answer): string
-    {
-        return mb_strtolower(preg_replace('/\s+/', ' ', trim($answer)));
-    }
-
     private function payload(User $user): array
     {
         return [
@@ -416,7 +283,6 @@ class AuthController extends Controller
             'program_id' => $user->program_id,
             'avatar_path' => $user->avatar_path,
             'must_change_password' => (bool) $user->must_change_password,
-            'security_questions' => $user->security_q1 ? [$user->security_q1, $user->security_q2] : [],
             'is_primary_admin' => (bool) $user->is_primary_admin,
         ];
     }

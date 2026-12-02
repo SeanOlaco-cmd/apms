@@ -14,6 +14,7 @@ use App\Http\Controllers\RetentionRecordController;
 use App\Http\Controllers\RetentionReportController;
 use App\Http\Controllers\FacultyPerformanceController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PasswordResetRequestController;
 use App\Http\Controllers\ProgramController;
 use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\SchoolController;
@@ -25,20 +26,20 @@ use App\Http\Middleware\LogActivity;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\StudentCaseController;
 
-// Public. Limited to a few tries a minute so passwords and answers can't be guessed quickly.
-Route::middleware('throttle:10,1')->post('/login', [AuthController::class, 'login']);
-Route::middleware('throttle:10,1')->post('/forgot-password/questions', [AuthController::class, 'forgotQuestions']);
-Route::middleware('throttle:5,1')->post('/forgot-password/reset', [AuthController::class, 'forgotReset']);
+// Public. Limited to a few tries a minute so passwords can't be guessed quickly.
+Route::middleware('throttle:login')->post('/login', [AuthController::class, 'login']);
+// "Forgot password?" sends a request that a System Admin approves.
+Route::middleware('throttle:forgot')->post('/forgot-password', [PasswordResetRequestController::class, 'store']);
 
-// Every change made while signed in is written to the activity log (LogActivity).
-Route::middleware(['auth:sanctum', LogActivity::class])->group(function () {
+// Signed in: at most 120 requests a minute per account (see AppServiceProvider),
+// and every change is written to the activity log (LogActivity).
+Route::middleware(['auth:sanctum', 'throttle:api', LogActivity::class])->group(function () {
 
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/logout-all', [AuthController::class, 'logoutAll']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/change-password', [AuthController::class, 'changePassword']);
     Route::put('/profile/username', [AuthController::class, 'updateUsername']);
-    Route::put('/profile/security-questions', [AuthController::class, 'updateSecurityQuestions']);
     Route::post('/profile/avatar', [AuthController::class, 'uploadAvatar']);
     Route::delete('/profile/avatar', [AuthController::class, 'removeAvatar']);
 
@@ -140,6 +141,9 @@ Route::middleware(['auth:sanctum', LogActivity::class])->group(function () {
     Route::middleware('role:system_admin')->post('/users', [UserController::class, 'store']);
     Route::middleware('role:system_admin')->post('/users/{user}/replace', [UserController::class, 'replace']);
     Route::middleware('role:system_admin')->post('/users/{user}/unlock', [UserController::class, 'unlock']);
+    Route::middleware('role:system_admin')->get('/password-requests', [PasswordResetRequestController::class, 'index']);
+    Route::middleware('role:system_admin')->post('/password-requests/{passwordRequest}/approve', [PasswordResetRequestController::class, 'approve']);
+    Route::middleware('role:system_admin')->post('/password-requests/{passwordRequest}/deny', [PasswordResetRequestController::class, 'deny']);
 
     // Security: login history and activity log (System Admin only).
     Route::middleware('role:system_admin')->get('/security/logins', [SecurityLogController::class, 'logins']);
