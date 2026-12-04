@@ -1,30 +1,22 @@
 <?php
 
 use App\Http\Controllers\AcademicPeriodController;
-use App\Http\Controllers\AchievementController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BackupController;
-use App\Http\Controllers\BoardExamResultController;
-use App\Http\Controllers\ClassMonitoringController;
 use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\ClassMonitoringLogController;
 use App\Http\Controllers\DeptAchievementController;
 use App\Http\Controllers\RetentionRecordController;
 use App\Http\Controllers\RetentionReportController;
-use App\Http\Controllers\FacultyPerformanceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PasswordResetRequestController;
 use App\Http\Controllers\ProgramController;
-use App\Http\Controllers\RetentionController;
 use App\Http\Controllers\SchoolController;
 use App\Http\Controllers\SecurityLogController;
-use App\Http\Controllers\ShifteeTransfereeController;
-use App\Http\Controllers\StudentPerformanceController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\LogActivity;
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\StudentCaseController;
 
 // Public. Limited to a few tries a minute so passwords can't be guessed quickly.
 Route::middleware('throttle:login')->post('/login', [AuthController::class, 'login']);
@@ -53,15 +45,12 @@ Route::middleware(['auth:sanctum', 'throttle:api', LogActivity::class])->group(f
     // generic {id} silently injects a blank/wrong model, which is what
     // made every Dean approval fail. This is the fix.
     // ---------------------------------------------------------------
+    // Only Enrollment still uses this shared flow. The old modules it once served
+    // (retention rates, shiftee/transferee, faculty performance, achievements,
+    // board exams, student performance) were replaced in the revision and are closed.
     foreach (
         [
             'enrollment' => ['controller' => EnrollmentController::class, 'param' => 'enrollment'],
-            'retention' => ['controller' => RetentionController::class, 'param' => 'retention'],
-            'shiftee-transferee' => ['controller' => ShifteeTransfereeController::class, 'param' => 'shifteeTransfereeData'],
-            'faculty-performance' => ['controller' => FacultyPerformanceController::class, 'param' => 'facultyPerformance'],
-            'achievements' => ['controller' => AchievementController::class, 'param' => 'achievement'],
-            'board-exam-results' => ['controller' => BoardExamResultController::class, 'param' => 'boardExamResult'],
-            'student-performance' => ['controller' => StudentPerformanceController::class, 'param' => 'studentPerformance'],
         ] as $uri => $config
     ) {
         $controller = $config['controller'];
@@ -82,14 +71,6 @@ Route::middleware(['auth:sanctum', 'throttle:api', LogActivity::class])->group(f
         Route::middleware('role:dean')->delete("/{$uri}/{{$param}}", [$controller, 'destroy']);
     }
 
-    // Old class monitoring (kept for older records).
-    Route::middleware('role:president,vpaa')->get('/class-monitoring', [ClassMonitoringController::class, 'index']);
-    Route::middleware('role:president,vpaa')->get('/class-monitoring/{classMonitoring}', [ClassMonitoringController::class, 'show']);
-    Route::middleware('role:vpaa')->post('/class-monitoring', [ClassMonitoringController::class, 'store']);
-    Route::middleware('role:vpaa')->put('/class-monitoring/{classMonitoring}', [ClassMonitoringController::class, 'update']);
-    Route::middleware('role:vpaa')->patch('/class-monitoring/{classMonitoring}', [ClassMonitoringController::class, 'update']);
-    Route::middleware('role:vpaa')->delete('/class-monitoring/{classMonitoring}', [ClassMonitoringController::class, 'destroy']);
-
     // Backup & recovery: System Admin only.
     Route::middleware('role:system_admin')->get('/backups', [BackupController::class, 'index']);
     Route::middleware('role:system_admin')->post('/backups', [BackupController::class, 'store']);
@@ -99,14 +80,6 @@ Route::middleware(['auth:sanctum', 'throttle:api', LogActivity::class])->group(f
     Route::middleware('role:system_admin')->delete('/backups/{filename}', [BackupController::class, 'destroy']);
 
 
-    // Student cases (dropout/shift/transfer detail) — Dean of the
-    // student's own school and the submitting DH ONLY. Never exposed to
-    // vpaa or president; this table holds personal data (birthdate,
-    // student no.) under the Data Privacy Act.
-    Route::middleware('role:dean,department_head')->get('/student-cases', [StudentCaseController::class, 'index']);
-    Route::middleware('role:department_head')->post('/student-cases', [StudentCaseController::class, 'store']);
-    // No update route — cases are immutable once logged (see StudentCaseController).
-    Route::middleware('role:department_head')->delete('/student-cases/{studentCase}', [StudentCaseController::class, 'destroy']);
 
     // Academic periods: everyone reads. System Admin maintains them —
     // per the Dean's instruction at your defense, NOT VPAA.
@@ -115,7 +88,7 @@ Route::middleware(['auth:sanctum', 'throttle:api', LogActivity::class])->group(f
     Route::middleware('role:system_admin')->post('/academic-periods', [AcademicPeriodController::class, 'store']);
     Route::middleware('role:system_admin')->put('/academic-periods/{academicPeriod}', [AcademicPeriodController::class, 'update']);
     Route::middleware('role:system_admin')->patch('/academic-periods/{academicPeriod}', [AcademicPeriodController::class, 'update']);
-    Route::middleware('role:system_admin')->delete('/academic-periods/{academicPeriod}', [AcademicPeriodController::class, 'destroy']);
+    // No delete: removing a period would orphan every report filed under it.
 
     // Reference data: schools, programs. Everyone reads; System Admin writes.
     foreach (

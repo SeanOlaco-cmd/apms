@@ -1,3 +1,5 @@
+import { programName } from "./academic";
+
 // Helpers for the Departmental Achievements / Board Exams screens.
 // A module's `fields` config (from the database) decides what the form asks for.
 
@@ -24,7 +26,7 @@ export function cellValue(record, field, programs = []) {
   if (field.key === "topcit_level") return `Level ${raw}`;
   if (field.type === "program") {
     const p = record.program ?? programs.find((g) => g.id === raw);
-    return p?.code ?? "—";
+    return p ? programName(p) : "—";
   }
   return String(raw);
 }
@@ -52,7 +54,6 @@ export function payloadFromValues(module, values) {
 // Required fields still empty -> disables the submit button.
 export const missingRequired = (module, values) =>
   (module?.fields ?? []).some((f) => f.required && String(values[f.key] ?? "").trim() === "");
-
 // ---- Several names per submission ----
 // "Shared" fields (event name, date, placement, notes …) are typed once for the
 // whole submission; the rest (name, program, level …) are typed per person.

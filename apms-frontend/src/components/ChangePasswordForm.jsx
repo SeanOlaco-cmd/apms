@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { KeyRound } from "lucide-react";
 import api from "../api/axios";
-import { PASSWORD_MAX, firstError, passwordOk } from "../lib/account";
+import { firstError, passwordOk } from "../lib/account";
 import { getUser, updateUser } from "../lib/session";
+import PasswordInput from "./PasswordInput";
 import PasswordStrength from "./PasswordStrength";
 import { Button, Field, Notice } from "./ui";
 
@@ -44,18 +45,18 @@ export default function ChangePasswordForm({ onChanged, currentLabel = "Current 
     <form onSubmit={submit} style={{ display: "grid", gap: "0.9rem" }}>
       {error && <Notice kind="error">{error}</Notice>}
       {success && <Notice kind="success">{success}</Notice>}
-      <Field label={currentLabel}>
-        <input type="password" className="ap-input" autoComplete="current-password" required
+      <Field label={currentLabel} required>
+        <PasswordInput autoComplete="current-password" required aria-label={currentLabel}
           value={form.current_password} onChange={set("current_password")} />
       </Field>
-      <Field label="New password">
-        <input type="password" className="ap-input" autoComplete="new-password" required maxLength={PASSWORD_MAX}
+      <Field label="New password" required>
+        <PasswordInput autoComplete="new-password" required aria-label="New password"
           value={form.new_password} onChange={set("new_password")} />
         <PasswordStrength password={form.new_password} who={who} />
       </Field>
-      <Field label="Confirm new password"
+      <Field label="Confirm new password" required
         hint={form.new_password_confirmation && !matches ? "The passwords don't match yet." : "You can't reuse your last 3 passwords."}>
-        <input type="password" className="ap-input" autoComplete="new-password" required maxLength={PASSWORD_MAX}
+        <PasswordInput autoComplete="new-password" required aria-label="Confirm new password"
           value={form.new_password_confirmation} onChange={set("new_password_confirmation")} />
       </Field>
       <div><Button type="submit" icon={KeyRound} disabled={busy || !strong || !matches}>{busy ? "Saving…" : "Change Password"}</Button></div>

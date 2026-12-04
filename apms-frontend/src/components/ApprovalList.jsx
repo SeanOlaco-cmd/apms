@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { Eye } from "lucide-react";
 import useApi from "../lib/useApi";
 import { useAcademic } from "../context/AcademicContext";
-import { isMajor, programChip } from "../lib/academic";
+import { isMajor, programChip, programName } from "../lib/academic";
 import { formatDate, num } from "../lib/format";
-import { Button, Card, Empty, Loading, Notice, PageHeader, Pills } from "./ui";
+import { Button, Card, Empty, Loading, Notice, PageHeader, PagerNav, Pills, SectionTitle, usePager } from "./ui";
 
 const STATUS_PILLS = [
   { value: "all", label: "All status" },
@@ -70,6 +70,7 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
     : [{ value: "all", label: "All" }, ...schoolPrograms(user?.school_id).map((p) => ({ value: String(p.id), label: programChip(p) }))];
 
   const major = rows.length > 0 && rows.every((r) => isMajor(r.program));
+  const pager = usePager(rows, 5, `${scope}|${status}|${semester}`);
   const loading = enr.loading || ret.loading;
 
   return (
@@ -77,7 +78,7 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
       <PageHeader crumb="Approval of Submitted Reports" title={title} subtitle={subtitle} />
 
       <Notice kind="info">
-        One enrollment report per program each semester; retention can come in several batches. Click <strong>Review</strong> to open the submitted data.
+        One submission per program, per school year and semester. Click <strong>Review</strong> to open the submitted data.
       </Notice>
 
       <div className="ap-toolbar">
@@ -90,6 +91,8 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
       </div>
 
       <Card>
+        <SectionTitle title="Submitted reports" subtitle={`${num(rows.length)} report${rows.length === 1 ? "" : "s"} · newest first`}
+          right={<PagerNav pager={pager} label="reports" />} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No reports match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -101,10 +104,10 @@ export default function ApprovalList({ viewer, basePath, title, subtitle }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={`${r.kind}-${r.id}`}>
                     <td className="py-3 px-4 strong">{r.label}</td>
-                    <td className="py-3 px-4">{isMajor(r.program) ? programChip(r.program) : r.program?.code}</td>
+                    <td className="py-3 px-4">{programName(r.program)}</td>
                     <td className="py-3 px-4">{r.period?.school_year?.replace("-", "–")} · {r.period?.semester}</td>
                     <td className="py-3 px-4">Dept. Head, {r.program?.code}</td>
                     <td className="py-3 px-4">{formatDate(r.created)}</td>

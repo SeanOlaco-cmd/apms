@@ -96,3 +96,22 @@ export function statusMeta(status, { viewer = "dh", flow = "three" } = {}) {
   }
   return viewer === "vpaa" ? ["Awaiting Dean", "b-neutral"] : ["Pending", "b-pending"];
 }
+
+const PERIOD_ORDER = { "1st": 1, "2nd": 2, Summer: 3 };
+// Oldest first: by school year, then 1st, 2nd, Summer.
+export const byTime = (a, b) => String(a.school_year).localeCompare(String(b.school_year))
+  || (PERIOD_ORDER[a.semester] ?? 9) - (PERIOD_ORDER[b.semester] ?? 9);
+// "2026–2027 · 2nd Sem" — short enough for chart labels.
+export const periodShort = (p) => (p
+  ? `${p.school_year.replace("-", "–")} · ${p.semester === "Summer" ? "Summer" : `${p.semester} Sem`}` : "");
+
+// The course name without the degree words: "Information Technology",
+// "Secondary Education (English)", "Business Administration (Marketing Management)".
+export const programName = (p) => {
+  if (!p?.name || p.name === "TBD") return p?.code ?? "—";
+  return p.name
+    .replace(/^Bachelor of Science in\s+/i, "")
+    .replace(/^Bachelor of\s+/i, "")
+    .replace(/\s+Major in\s+(.+)$/i, " ($1)")
+    .trim();
+};

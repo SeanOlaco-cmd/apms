@@ -3,14 +3,14 @@ import { Award, Plus, RefreshCw, Send, Trash2 } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { programChip, schoolYearRanges } from "../../lib/academic";
+import { programName, schoolYearRanges } from "../../lib/academic";
 import {
   blankPerson, blankShared, cellValue, columnsOf, missingIn, missingRequired, optionList, payloadFor,
   payloadFromValues, personFields, sharedFields, singularName, valuesFromRecord,
 } from "../../lib/deptAchievements";
 import {
-  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, Pills, SearchBox, SectionTitle,
-  SelectInput, StatusBadge, TextArea, TextInput,
+  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, PagerNav, Pills, Req, SearchBox, SectionTitle,
+  SelectInput, StatusBadge, TextArea, TextInput, usePager,
 } from "../../components/ui";
 
 // One input, chosen by the field's `type` from the module configuration.
@@ -21,7 +21,7 @@ function FieldInput({ field, value, onChange, programs, compact = false }) {
       return <SelectInput value={value} onChange={onChange} options={optionList(field)} placeholder={compact ? "Select…" : `Select ${label}…`} />;
     case "program":
       return <SelectInput value={value} onChange={onChange} placeholder={compact ? "Program…" : "Select program…"}
-        options={programs.map((p) => ({ value: String(p.id), label: programChip(p) }))} />;
+        options={programs.map((p) => ({ value: String(p.id), label: programName(p) }))} />;
     case "school_year_range":
       return <SelectInput value={value} onChange={onChange} options={schoolYearRanges()} placeholder="Select school year attended…" />;
     case "date":
@@ -124,6 +124,7 @@ export default function DeanAchievements() {
       .filter((r) => !needle || (r.recipient_name ?? "").toLowerCase().includes(needle))
       .sort((a, b) => b.id - a.id);
   }, [data, module?.id, query, inYear]);
+  const pager = usePager(rows, 5, `${module?.id}|${query.trim().toLowerCase()}`);
 
   // TOPCIT summary: how many students reached each level, with names.
   const byLevel = useMemo(() => {
@@ -166,7 +167,7 @@ export default function DeanAchievements() {
           {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
           <div className="ap-form-grid">
             {module.fields.map((f) => (
-              <Field key={f.key} label={f.label} className={f.type === "textarea" || f.key === "recipient_name" ? "span-2" : ""}>
+              <Field key={f.key} label={f.label} required={!!f.required} className={f.type === "textarea" || f.key === "recipient_name" ? "span-2" : ""}>
                 <FieldInput field={f} value={editValues[f.key] ?? ""} programs={programs}
                   onChange={(v) => setEditValues((cur) => ({ ...cur, [f.key]: v }))} />
               </Field>
@@ -181,26 +182,27 @@ export default function DeanAchievements() {
         </Card>
       ) : (
         <Card>
-          <h2 className="ap-card-title mb-4">New {noun} Submission</h2>
+          <h2 className="ap-card-title mb-1">New {noun} Submission</h2>
+          <p className="ap-hint mb-4" style={{ marginTop: 0 }}>Fields marked <Req /> are required. Add at least one name.</p>
           {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
           <div className="ap-form-grid">
             {!isBoard && <LockedPeriod period={activePeriod} />}
             {sharedList.map((f) => (
-              <Field key={f.key} label={f.label} className={f.type === "textarea" ? "span-2" : ""}>
+              <Field key={f.key} label={f.label} required={!!f.required} className={f.type === "textarea" ? "span-2" : ""}>
                 <FieldInput field={f} value={shared[f.key] ?? ""} programs={programs}
                   onChange={(v) => setShared((cur) => ({ ...cur, [f.key]: v }))} />
               </Field>
             ))}
           </div>
 
-          <p className="ap-label mt-4">Names ({filledPeople.length})</p>
+          <p className="ap-label mt-4">Names ({filledPeople.length})<Req /></p>
           <div className="ap-table-wrap">
             <table className="ap-table">
               <thead>
                 <tr>
                   <th className="py-3 px-4">#</th>
-                  {personList.map((f) => <th key={f.key} className="py-3 px-4">{f.label}</th>)}
+                  {personList.map((f) => <th key={f.key} className="py-3 px-4">{f.label}{f.required && <Req />}</th>)}
                   <th className="py-3 px-4" />
                 </tr>
               </thead>
@@ -261,8 +263,9 @@ export default function DeanAchievements() {
       <Card>
         <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
           <h2 className="ap-card-title">Recorded {module.name}</h2>
-          <SearchBox value={query} onChange={setQuery} placeholder="Search a name…" />
+          <PagerNav pager={pager} label="records" />
         </div>
+        <div className="mb-4"><SearchBox value={query} onChange={setQuery} placeholder="Search a name…" /></div>
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No {module.name} records yet.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -270,7 +273,7 @@ export default function DeanAchievements() {
                 <tr>{[...cols.map((c) => c.label), "Status", ""].map((h, i) => <th key={i} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     {cols.map((c, i) => (
                       <td key={c.key} className={`py-3 px-4 ${i === 0 ? "strong" : ""}`}>{cellValue(r, c, programs)}</td>

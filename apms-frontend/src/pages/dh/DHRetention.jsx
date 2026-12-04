@@ -11,8 +11,8 @@ import {
   ADDRESS_AREAS, SCHOLAR_OPTIONS, STARTED_SEMESTERS, curriculumPercent, gwaOk, profileOf, profileText, startedYearOptions,
 } from "../../lib/retention";
 import {
-  Button, Card, Empty, Field, Loading, Notice, NumberInput, PageHeader, Pills, SearchBox, SelectInput,
-  StatusBadge, TextArea, TextInput, TypeBadge,
+  Button, Card, Empty, Field, Loading, Notice, NumberInput, PageHeader, PagerNav, Pills, Req, SearchBox, SelectInput,
+  StatusBadge, TextArea, TextInput, TypeBadge, usePager,
 } from "../../components/ui";
 
 // "Sub panels" of the Retention page: dropped, shiftee and transferee records.
@@ -68,6 +68,7 @@ export default function DHRetention() {
     .filter((r) => !types || types.includes(r.type))
     .filter((r) => !needle || [r.student_name, r.student_no, r.reason, r.record_date, formatDate(r.record_date)]
       .join(" ").toLowerCase().includes(needle));
+  const pager = usePager(filtered, 5, `${group}|${needle}`);
 
   const refresh = () => { recs.reload(); reps.reload(); };
   const reset = () => { setForm(blank()); setEditId(null); setError(""); };
@@ -154,35 +155,36 @@ export default function DHRetention() {
 
       {pid && (
       <Card>
-        <h2 className="ap-card-title mb-4">{editId ? "Edit Retention Record" : "New Retention Record"}</h2>
+        <h2 className="ap-card-title mb-1">{editId ? "Edit Retention Record" : "New Retention Record"}</h2>
+        <p className="ap-hint mb-4" style={{ marginTop: 0 }}>Fields marked <Req /> are required.</p>
         {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
         <fieldset disabled={busy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <div className="ap-form-grid">
-            <Field label="Name">
+            <Field label="Name" required>
               <TextInput value={form.student_name} onChange={(e) => set("student_name")(e.target.value)} placeholder="Enter student name…" />
             </Field>
-            <Field label="Student Number" hint="Numbers only, up to 10 digits.">
+            <Field label="Student Number" required hint="Numbers only, up to 10 digits.">
               <TextInput value={form.student_no} inputMode="numeric" maxLength={10} placeholder="e.g. 2023000123"
                 onChange={(e) => set("student_no")(e.target.value.replace(/\D/g, "").slice(0, 10))} />
             </Field>
-            <Field label="School year started">
+            <Field label="School year started" required>
               <SelectInput value={form.started_school_year} onChange={set("started_school_year")} options={startedYearOptions()} placeholder="Select school year…" />
             </Field>
-            <Field label="Semester started">
+            <Field label="Semester started" required>
               <SelectInput value={form.started_semester} onChange={set("started_semester")} options={STARTED_SEMESTERS} placeholder="Select semester…" />
             </Field>
-            <Field label="Address">
+            <Field label="Address" required>
               <SelectInput value={form.address_area} onChange={set("address_area")} options={ADDRESS_AREAS} placeholder="Inside or outside Tagaytay…" />
             </Field>
-            <Field label="Age" hint={form.age && !ageOk ? "Age must be between 14 and 80." : ""}>
+            <Field label="Age" required hint={form.age && !ageOk ? "Age must be between 14 and 80." : ""}>
               <NumberInput value={form.age} onChange={set("age")} placeholder="e.g. 20" />
             </Field>
-            <Field label="Units taken" hint={form.units_taken !== "" && form.total_units && !unitsOk ? "Units taken cannot be more than the total units." : ""}>
+            <Field label="Units taken" required hint={form.units_taken !== "" && form.total_units && !unitsOk ? "Units taken cannot be more than the total units." : ""}>
               <NumberInput value={form.units_taken} onChange={set("units_taken")} placeholder="e.g. 90" />
             </Field>
-            <Field label="Total units of the curriculum">
+            <Field label="Total units of the curriculum" required>
               <NumberInput value={form.total_units} onChange={set("total_units")} placeholder="e.g. 160" />
             </Field>
             <Field label="Percent Curriculum (%)" className="span-2"
@@ -195,23 +197,23 @@ export default function DHRetention() {
                 </p>
               </div>
             </Field>
-            <Field label="Scholarship status">
+            <Field label="Scholarship status" required>
               <SelectInput value={form.is_scholar} onChange={set("is_scholar")} options={SCHOLAR_OPTIONS} placeholder="Select status…" />
             </Field>
             <Field label="GWA (optional)"
               hint={gwaOk(form.gwa.trim()) ? "1.00 is the highest, 5.00 the lowest. Leave blank if the student has no grades yet." : "Enter a GWA from 1.00 to 5.00, like 1.75."}>
               <TextInput value={form.gwa} inputMode="decimal" maxLength={4} onChange={(e) => set("gwa")(e.target.value)} placeholder="e.g. 1.75" />
             </Field>
-            <Field label="Type">
+            <Field label="Type" required>
               <SelectInput value={form.type} onChange={set("type")} options={RETENTION_TYPES} placeholder="Select type…" />
             </Field>
-            <Field label="Reason">
+            <Field label="Reason" required>
               <SelectInput value={form.reason} onChange={set("reason")} options={RETENTION_REASONS} placeholder="Select reason…" />
             </Field>
             <Field label="Period dropped / transferred / shifted" hint="Set automatically to the current academic period.">
               <div className="ap-locked"><p className="ap-locked-main">{periodText(activePeriod)}</p></div>
             </Field>
-            <Field label="Date">
+            <Field label="Date" required>
               <input type="date" className="ap-input" value={form.record_date} max={todayStr()}
                 onChange={(e) => set("record_date")(e.target.value)} />
             </Field>
@@ -239,13 +241,16 @@ export default function DHRetention() {
               ))}
             </div>
           </div>
-          {(drafts.length > 0 || returned) && (
-            <Button icon={Send} onClick={submitReport} disabled={busy}>
-              {returned
-                ? "Resubmit returned batch to Dean"
-                : `Submit ${drafts.length} new record${drafts.length === 1 ? "" : "s"} to Dean`}
-            </Button>
-          )}
+          <div className="flex flex-col items-end gap-2" style={{ marginLeft: "auto" }}>
+            {(drafts.length > 0 || returned) && (
+              <Button icon={Send} onClick={submitReport} disabled={busy}>
+                {returned
+                  ? "Resubmit returned batch to Dean"
+                  : `Submit ${drafts.length} new record${drafts.length === 1 ? "" : "s"} to Dean`}
+              </Button>
+            )}
+            <PagerNav pager={pager} label="retention records" />
+          </div>
         </div>
 
         {returned && (
@@ -274,7 +279,7 @@ export default function DHRetention() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.student_name}</td>
                     <td className="py-3 px-4">{r.student_no}</td>

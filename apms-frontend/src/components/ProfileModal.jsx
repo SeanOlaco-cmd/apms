@@ -88,7 +88,7 @@ function UsernameSection({ user, onUser }) {
   return (
     <div className="ap-modal-section">
       <p className="ap-section-label">Username</p>
-      <Field label="Username (used to log in)" hint={username && !valid ? USERNAME_HINT : "You can change it any time."}>
+      <Field label="Username (used to log in)" required hint={username && !valid ? USERNAME_HINT : "You can change it any time."}>
         <div className="flex gap-2">
           <input className="ap-input" value={username} maxLength={20} autoComplete="username"
             onChange={(e) => { setUsername(e.target.value); setMsg(null); }} />

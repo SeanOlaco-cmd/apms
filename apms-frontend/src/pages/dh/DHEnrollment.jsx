@@ -6,7 +6,7 @@ import { useAcademic } from "../../context/AcademicContext";
 import { num } from "../../lib/format";
 import EnrollmentGrid, { GRID, gridTotals } from "../../components/EnrollmentGrid";
 import {
-  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, StatusBadge, TextArea,
+  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, PagerNav, Req, SectionTitle, StatusBadge, TextArea, usePager,
 } from "../../components/ui";
 
 const blank = () => ({ notes: "", ...Object.fromEntries(GRID.map((k) => [k, ""])) });
@@ -22,6 +22,8 @@ export default function DHEnrollment() {
   const [success, setSuccess] = useState("");
 
   const setCell = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const history = [...rows].sort((a, b) => b.id - a.id);
+  const pager = usePager(history, 5);
   const { total } = gridTotals(form);
 
   // One report per program per period. Once it exists it is shown as view-only,
@@ -74,7 +76,8 @@ export default function DHEnrollment() {
 
       {showForm && (
         <Card>
-          <h2 className="ap-card-title mb-4">{editId ? "Correct & Resubmit" : "New Submission"}</h2>
+          <h2 className="ap-card-title mb-1">{editId ? "Correct & Resubmit" : "New Submission"}</h2>
+          <p className="ap-hint mb-4" style={{ marginTop: 0 }}>Fields marked <Req /> are required.</p>
           {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
           {editId && mine?.rejection_reason && (
             <div className="mb-4"><Notice kind="error">Returned: {mine.rejection_reason}</Notice></div>
@@ -82,7 +85,7 @@ export default function DHEnrollment() {
           <div className="ap-form-grid">
             <LockedPeriod period={activePeriod} />
             <div className="span-2">
-              <p className="ap-label">New and old students per year level</p>
+              <p className="ap-label">New and old students per year level<Req /></p>
               <EnrollmentGrid values={form} onChange={setCell} />
             </div>
             <Field label="Notes (optional)" className="span-2">
@@ -122,7 +125,7 @@ export default function DHEnrollment() {
       )}
 
       <Card>
-        <h2 className="ap-card-title mb-4">Your enrollment reports</h2>
+        <SectionTitle title="Your enrollment reports" subtitle="Newest first." right={<PagerNav pager={pager} label="reports" />} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No enrollment reports yet.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -130,7 +133,7 @@ export default function DHEnrollment() {
                 <tr>{["Period", "Total Students", "New / Old", "Status"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {[...rows].sort((a, b) => b.id - a.id).map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.academic_period?.school_year?.replace("-", "–")} · {r.academic_period?.semester}</td>
                     <td className="py-3 px-4">{num(r.total_enrolled)}</td>

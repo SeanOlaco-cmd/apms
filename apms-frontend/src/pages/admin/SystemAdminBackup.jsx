@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Database, Download, LockKeyhole, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { Database, Download, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { num } from "../../lib/format";
-import { Button, Card, Empty, Loading, Notice, PageHeader, SectionTitle } from "../../components/ui";
+import { Button, Card, Empty, Loading, Notice, PageHeader, PagerNav, Req, SectionTitle, usePager } from "../../components/ui";
+import PasswordInput from "../../components/PasswordInput";
 
 const TABLE_LABELS = {
   schools: "Schools",
@@ -73,12 +74,9 @@ function PasswordPrompt({ ask, onClose }) {
         </div>
         {ask.warning && <div className="mb-3"><Notice kind="error">{ask.warning}</Notice></div>}
         {error && <div className="mb-3"><Notice kind="error">{error}</Notice></div>}
-        <label className="ap-label" htmlFor="backup-password">Enter your System Admin password to continue</label>
-        <div className="ap-input-icon">
-          <LockKeyhole size={17} aria-hidden="true" />
-          <input id="backup-password" type="password" className="ap-input" autoComplete="current-password" autoFocus
-            value={password} onChange={(e) => setPassword(e.target.value)} />
-        </div>
+        <label className="ap-label" htmlFor="backup-password">Enter your System Admin password to continue<Req /></label>
+        <PasswordInput icon id="backup-password" autoComplete="current-password" autoFocus
+          value={password} onChange={(e) => setPassword(e.target.value)} />
         <div className="flex gap-2 mt-4">
           <Button type="submit" variant={ask.danger ? "reject" : "primary"} disabled={busy || !password}>
             {busy ? "Working…" : ask.confirmText}
@@ -92,6 +90,7 @@ function PasswordPrompt({ ask, onClose }) {
 
 export default function SystemAdminBackup() {
   const { data: backups, loading, error: loadError, reload } = useApi("/backups");
+  const pager = usePager(backups, 5);
   const [ask, setAsk] = useState(null);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
@@ -217,7 +216,7 @@ export default function SystemAdminBackup() {
             <label className="flex items-center gap-2 mt-4" style={{ cursor: "pointer" }}>
               <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
               <span className="ap-label" style={{ margin: 0 }}>
-                I understand this replaces the current records with the ones in this file.
+                I understand this replaces the current records with the ones in this file.<Req />
               </span>
             </label>
             <div className="ap-form-actions">
@@ -229,7 +228,8 @@ export default function SystemAdminBackup() {
 
       <Card>
         <SectionTitle icon={Database} tone="blue" title="Backups on the server"
-          subtitle="Copies kept on the server. On Railway these are cleared whenever the system is redeployed." />
+          subtitle="Copies kept on the server. On Railway these are cleared whenever the system is redeployed."
+          right={<PagerNav pager={pager} label="backups" />} />
         {loading ? <Loading /> : backups.length === 0 ? <Empty>No backups on the server yet.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -237,7 +237,7 @@ export default function SystemAdminBackup() {
                 <tr>{["Created", "Created by", "Records", "Size", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {backups.map((b) => (
+                {pager.rows.map((b) => (
                   <tr key={b.filename}>
                     <td className="py-3 px-4 strong">{when(b.created_at)}</td>
                     <td className="py-3 px-4">{b.created_by_name}</td>

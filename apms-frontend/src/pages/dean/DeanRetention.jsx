@@ -1,12 +1,12 @@
 import { useState } from "react";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { isMajor, programChip } from "../../lib/academic";
+import { isMajor, programChip, programName } from "../../lib/academic";
 import { formatDate, latestBy } from "../../lib/format";
 import RetentionTiles, { countTypes } from "../../components/RetentionTiles";
 import RetentionProfile from "../../components/RetentionProfile";
 import { profileOf, profileText } from "../../lib/retention";
-import { Card, Empty, Loading, PageHeader, Pills, SearchBox, TypeBadge } from "../../components/ui";
+import { Card, Empty, Loading, PageHeader, PagerNav, Pills, SearchBox, SectionTitle, TypeBadge, usePager } from "../../components/ui";
 
 export default function DeanRetention() {
   const { user, schoolPrograms, inYear } = useAcademic();
@@ -35,6 +35,7 @@ export default function DeanRetention() {
 
   const major = programs.length > 0 && programs.every(isMajor);
   const options = [{ value: "all", label: "All" }, ...programs.map((p) => ({ value: String(p.id), label: programChip(p) }))];
+  const pager = usePager(rows, 5, `${scope}|${query.trim().toLowerCase()}`);
 
   return (
     <>
@@ -49,6 +50,8 @@ export default function DeanRetention() {
       </div>
 
       <Card>
+        <SectionTitle title="Retention records" subtitle={`${rows.length} record${rows.length === 1 ? "" : "s"} · newest first`}
+          right={<PagerNav pager={pager} label="retention records" />} />
         {recs.loading ? <Loading /> : rows.length === 0 ? <Empty>No retention records found.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -60,11 +63,11 @@ export default function DeanRetention() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.student_name}</td>
                     <td className="py-3 px-4">{r.student_no}</td>
-                    <td className="py-3 px-4">{isMajor(r.program) ? programChip(r.program) : r.program?.code}</td>
+                    <td className="py-3 px-4">{programName(r.program)}</td>
                     <td className="py-3 px-4"><TypeBadge type={r.type} /></td>
                     <td className="py-3 px-4">{r.reason}</td>
                     <td className="py-3 px-4">{formatDate(r.record_date)}</td>

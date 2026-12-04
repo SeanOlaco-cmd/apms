@@ -3,12 +3,12 @@ import { RefreshCw, Save } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { SECTIONS, VERDICTS, labelOf, programChip } from "../../lib/academic";
+import { SECTIONS, VERDICTS, labelOf, programName } from "../../lib/academic";
 import { formatDate } from "../../lib/format";
 import ClassMonitoringAnalytics from "../../components/ClassMonitoringAnalytics";
 import {
-  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, NumberInput, PageHeader, Pills, SearchBox,
-  SelectInput, TextArea, TextInput,
+  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, NumberInput, PageHeader, PagerNav, Pills, Req, SearchBox,
+  SectionTitle, SelectInput, TextArea, TextInput, usePager,
 } from "../../components/ui";
 
 // Local date as YYYY-MM-DD (not UTC, so mornings in Manila don't show yesterday).
@@ -26,7 +26,7 @@ const badgeOf = (v) => VERDICTS.find((x) => x.value === v)?.badge ?? "b-neutral"
 
 // VPAA: log whether an instructor held, cancelled or cut short a class.
 export default function VPAAClassMonitoring() {
-  const { schools, schoolPrograms, activePeriod, inYear } = useAcademic();
+  const { schools, schoolPrograms, activePeriod, inYear, inPrevious } = useAcademic();
   const { data, loading, reload } = useApi("/class-monitoring-logs");
   const faculty = useApi("/employees");
   const [form, setForm] = useState(blank());
@@ -109,11 +109,14 @@ export default function VPAAClassMonitoring() {
   };
 
   const inScope = useMemo(() => data.filter(inYear), [data, inYear]);
+  const previous = data.filter(inPrevious);
 
   const needle = query.trim().toLowerCase();
   const rows = inScope
     .filter((r) => verdictFilter === "all" || r.verdict === verdictFilter)
-    .filter((r) => !needle || r.instructor_name.toLowerCase().includes(needle) || r.subject_code.toLowerCase().includes(needle));
+    .filter((r) => !needle || r.instructor_name.toLowerCase().includes(needle) || r.subject_code.toLowerCase().includes(needle))
+    .sort((a, b) => String(b.monitored_on).localeCompare(String(a.monitored_on)) || b.id - a.id);
+  const pager = usePager(rows, 5, `${verdictFilter}|${needle}`);
 
   const verdictPills = [{ value: "all", label: "All" }, ...VERDICTS.map((v) => ({ value: v.value, label: v.label }))];
 
@@ -123,42 +126,43 @@ export default function VPAAClassMonitoring() {
         subtitle="Record whether instructors held their classes for the full scheduled time." />
 
       <Card>
-        <h2 className="ap-card-title mb-4">{editId ? "Edit Monitoring Entry" : "New Monitoring Entry"}</h2>
+        <h2 className="ap-card-title mb-1">{editId ? "Edit Monitoring Entry" : "New Monitoring Entry"}</h2>
+        <p className="ap-hint mb-4" style={{ marginTop: 0 }}>Fields marked <Req /> are required.</p>
         {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
         <div className="ap-form-grid">
           <LockedPeriod period={activePeriod} />
-          <Field label="Date monitored">
+          <Field label="Date monitored" required>
             <input type="date" className="ap-input" max={localToday()} value={form.monitored_on}
               onChange={(e) => set("monitored_on")(e.target.value)} />
           </Field>
-          <Field label="School">
+          <Field label="School" required>
             <SelectInput value={form.school_id} onChange={setSchool} placeholder="Select school…"
-              options={schools.map((s) => ({ value: String(s.id), label: s.code }))} />
+              options={schools.map((s) => ({ value: String(s.id), label: `${s.code} · ${s.name}` }))} />
           </Field>
-          <Field label="Program">
+          <Field label="Program" required>
             <SelectInput value={form.program_id} onChange={setProgram} disabled={!form.school_id}
               placeholder={form.school_id ? "Select program…" : "Select a school first"}
-              options={programs.map((p) => ({ value: String(p.id), label: programChip(p) }))} />
+              options={programs.map((p) => ({ value: String(p.id), label: programName(p) }))} />
           </Field>
-          <Field label="Instructor name" className="span-2">
+          <Field label="Instructor name" className="span-2" required>
             <SelectInput value={form.instructor_name} onChange={set("instructor_name")} options={instructors}
               disabled={!form.program_id || instructors.length === 0}
               placeholder={!form.program_id ? "Select a program first" : faculty.loading ? "Loading faculty…"
                 : instructors.length === 0 ? "No approved faculty for this program yet" : "Select instructor…"} />
           </Field>
-          <Field label="Subject code">
+          <Field label="Subject code" required>
             <TextInput value={form.subject_code} onChange={(e) => set("subject_code")(e.target.value)} placeholder="e.g. IT 101" />
           </Field>
-          <Field label="Section">
+          <Field label="Section" required>
             <SelectInput value={form.section} onChange={set("section")} options={SECTIONS} placeholder="Select section…" />
           </Field>
-          <Field label="Verdict" className={early ? "" : "span-2"}>
+          <Field label="Verdict" className={early ? "" : "span-2"} required>
             <SelectInput value={form.verdict} onChange={set("verdict")} options={VERDICTS} placeholder="Select verdict…" />
           </Field>
           {early && (
-            <Field label="Minutes dismissed early" hint="Early dismissal is penalizable — every minute of the allotted time must be used.">
+            <Field label="Minutes dismissed early" required hint="Early dismissal is penalizable — every minute of the allotted time must be used.">
               <NumberInput value={form.minutes_early} onChange={set("minutes_early")} />
             </Field>
           )}
@@ -172,7 +176,7 @@ export default function VPAAClassMonitoring() {
         </div>
       </Card>
 
-      <ClassMonitoringAnalytics logs={inScope} schools={schools} />
+      <ClassMonitoringAnalytics logs={inScope} previousLogs={previous} schools={schools} />
 
       <div className="ap-toolbar">
         <SearchBox value={query} onChange={setQuery} placeholder="Search instructor or subject…" />
@@ -180,6 +184,7 @@ export default function VPAAClassMonitoring() {
       </div>
 
       <Card>
+        <SectionTitle title="Monitoring entries" subtitle="Newest first." right={<PagerNav pager={pager} label="monitoring entries" />} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No monitoring entries match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -187,12 +192,12 @@ export default function VPAAClassMonitoring() {
                 <tr>{["Date", "Instructor", "School", "Program", "Subject", "Section", "Verdict", "Remarks", ""].map((h, i) => <th key={i} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4">{formatDate(r.monitored_on)}</td>
                     <td className="py-3 px-4 strong">{r.instructor_name}</td>
                     <td className="py-3 px-4">{r.school?.code ?? "—"}</td>
-                    <td className="py-3 px-4">{r.program ? programChip(r.program) : "—"}</td>
+                    <td className="py-3 px-4">{r.program ? programName(r.program) : "—"}</td>
                     <td className="py-3 px-4">{r.subject_code}</td>
                     <td className="py-3 px-4">{r.section}</td>
                     <td className="py-3 px-4">

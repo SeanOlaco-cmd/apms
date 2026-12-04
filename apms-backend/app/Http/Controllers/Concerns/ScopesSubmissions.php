@@ -6,12 +6,10 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
 /*
- * One set of rules for who may see or delete a submitted record, shared by the
- * Department Head report modules (Enrollment, Retention, Shiftee/Transferee,
- * Faculty Performance, Achievements, Board Exam, Student Performance).
+ * Who may see or delete a submitted Enrollment record (the rules are kept
+ * separate so another module can reuse them later).
  *
- *  - Department Head: only their own program (or their own school for the
- *    school-level modules: Faculty Performance and Achievements)
+ *  - Department Head: only their own program
  *  - Dean:            only their own school
  *  - VPAA:            every school (they review all of them)
  *  - President:       only fully approved records

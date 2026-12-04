@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Copy, History, KeyRound, Lock, X } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
-import { Button, Card, Empty, Loading, Notice, PageHeader, SectionTitle } from "../../components/ui";
+import { Button, Card, Empty, Loading, Notice, PageHeader, PagerNav, SectionTitle, usePager } from "../../components/ui";
 
 const ROLES = { department_head: "Dept. Head", dean: "Dean", vpaa: "VPAA", president: "President", system_admin: "System Admin" };
 
@@ -67,6 +67,8 @@ export default function SystemAdminPasswordRequests() {
 
   const pending = data?.pending ?? [];
   const handled = data?.handled ?? [];
+  const pendingPager = usePager(pending, 5);
+  const handledPager = usePager(handled, 5);
 
   const approve = async (r) => {
     const name = r.user?.name ?? "this account";
@@ -108,7 +110,8 @@ export default function SystemAdminPasswordRequests() {
 
       <Card>
         <SectionTitle icon={KeyRound} tone="orange" title="Waiting for you"
-          subtitle="Before approving, make sure the request really came from that person: ask them in person or call them." />
+          subtitle="Before approving, make sure the request really came from that person: ask them in person or call them."
+          right={<PagerNav pager={pendingPager} label="open requests" />} />
         {loading ? <Loading /> : pending.length === 0 ? <Empty>No open requests.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -122,7 +125,7 @@ export default function SystemAdminPasswordRequests() {
                 </tr>
               </thead>
               <tbody>
-                {pending.map((r) => (
+                {pendingPager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4" style={{ whiteSpace: "nowrap" }}>{when(r.created_at)}</td>
                     <td className="py-3 px-4"><Account user={r.user} /></td>
@@ -143,7 +146,8 @@ export default function SystemAdminPasswordRequests() {
       </Card>
 
       <Card>
-        <SectionTitle icon={History} tone="green" title="Handled" subtitle="The 50 most recent approved or denied requests." />
+        <SectionTitle icon={History} tone="green" title="Handled" subtitle="The 50 most recent approved or denied requests."
+          right={<PagerNav pager={handledPager} label="handled requests" />} />
         {loading ? <Loading /> : handled.length === 0 ? <Empty>Nothing handled yet.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -157,7 +161,7 @@ export default function SystemAdminPasswordRequests() {
                 </tr>
               </thead>
               <tbody>
-                {handled.map((r) => (
+                {handledPager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4" style={{ whiteSpace: "nowrap" }}>{when(r.created_at)}</td>
                     <td className="py-3 px-4"><Account user={r.user} /></td>

@@ -1,7 +1,7 @@
-import { ArrowLeft, CalendarDays, Info, Search, X } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, CalendarDays, ChevronLeft, ChevronRight, Info, Search, X } from "lucide-react";
 import { useAcademic } from "../context/AcademicContext";
 import { statusMeta, labelOf, RETENTION_TYPES } from "../lib/academic";
-import { SCHOOL_COLORS } from "../lib/schoolColors";
 
 /* ---------- page chrome ---------- */
 
@@ -61,7 +61,7 @@ export const Card = ({ className = "", children, ...rest }) => (
 
 export function SectionTitle({ icon: Icon, tone = "green", title, subtitle, right }) {
   return (
-    <div className="flex items-center justify-between gap-3 mb-4">
+    <div className="flex items-center justify-between gap-3 mb-4 flex-wrap">
       <div className="flex items-center gap-3 min-w-0">
         {Icon && <span className={`ap-tile-icon tone-${tone}`}><Icon size={20} /></span>}
         <div className="min-w-0">
@@ -74,7 +74,9 @@ export function SectionTitle({ icon: Icon, tone = "green", title, subtitle, righ
   );
 }
 
-export function Tile({ icon: Icon, tone = "lavender", label, value, note, noteClass = "", small = false }) {
+// `delta` compares this number with the previous period: { now, before, invert, label }.
+// invert = true when going up is bad (dropouts, cancelled classes).
+export function Tile({ icon: Icon, tone = "lavender", label, value, note, noteClass = "", small = false, delta }) {
   return (
     <div className={`ap-tile ${small ? "ap-tile-sm" : ""}`}>
       <div className="ap-tile-head">
@@ -82,8 +84,27 @@ export function Tile({ icon: Icon, tone = "lavender", label, value, note, noteCl
         <span className="ap-tile-label">{label}</span>
       </div>
       <p className="ap-tile-value">{value}</p>
+      {delta && <Delta {...delta} />}
       {note && <p className={`ap-tile-note ${noteClass}`}>{note}</p>}
     </div>
+  );
+}
+
+// "▲ 12.5% vs 2026–2027 · 2nd" — green when things got better, red when worse.
+export function Delta({ now, before, invert = false, label = "previous", suffix = "" }) {
+  if (before === null || before === undefined) return <p className="ap-delta is-none">No earlier data to compare</p>;
+  const a = Number(now ?? 0);
+  const b = Number(before ?? 0);
+  if (a === b) return <p className="ap-delta is-flat">● No change vs {label}</p>;
+  const up = a > b;
+  const good = invert ? !up : up;
+  const change = b === 0 ? null : Math.abs(((a - b) / b) * 100);
+  const amount = suffix ? `${Math.abs(a - b).toLocaleString("en-US", { maximumFractionDigits: 1 })}${suffix}`
+    : change === null ? `${Math.abs(a - b).toLocaleString("en-US")}` : `${change.toFixed(change < 10 ? 1 : 0)}%`;
+  return (
+    <p className={`ap-delta ${good ? "is-good" : "is-bad"}`} title={`Before: ${b.toLocaleString("en-US")}${suffix}`}>
+      {up ? "▲" : "▼"} {amount} vs {label}
+    </p>
   );
 }
 
@@ -120,10 +141,13 @@ export function SearchBox({ value, onChange, placeholder = "Search…" }) {
 
 /* ---------- form fields ---------- */
 
-export function Field({ label, hint, className = "", children, htmlFor }) {
+// The red * after a label: this field must be filled in.
+export const Req = () => <span className="ap-req" aria-hidden="true">*</span>;
+
+export function Field({ label, hint, className = "", children, htmlFor, required = false }) {
   return (
     <div className={className}>
-      {label && <label className="ap-label" htmlFor={htmlFor}>{label}</label>}
+      {label && <label className="ap-label" htmlFor={htmlFor}>{label}{required && <Req />}</label>}
       {children}
       {hint && <p className="ap-hint">{hint}</p>}
     </div>
@@ -166,6 +190,42 @@ export function LockedPeriod({ period }) {
   );
 }
 
+/* ---------- paging ---------- */
+
+// Shows `size` rows at a time. The page goes back to 1 whenever `resetKey`
+// changes (for example a new search or filter).
+export function usePager(rows, size = 5, resetKey = "") {
+  const [state, setState] = useState({ key: resetKey, page: 0 });
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const page = Math.min(state.key === resetKey ? state.page : 0, pages - 1);
+  const go = (n) => setState({ key: resetKey, page: Math.max(0, Math.min(n, pages - 1)) });
+  return {
+    page, pages, size, total: rows.length,
+    rows: rows.slice(page * size, page * size + size),
+    from: rows.length ? page * size + 1 : 0,
+    to: Math.min(rows.length, page * size + size),
+    next: () => go(page + 1),
+    prev: () => go(page - 1),
+  };
+}
+
+// "6–10 of 12  ‹ Previous  Page 2 of 3  Next ›" — put it at the top right of a card.
+export function PagerNav({ pager, label = "records" }) {
+  if (pager.pages <= 1) return null;
+  return (
+    <div className="ap-pager" role="navigation" aria-label={`Pages of ${label}`}>
+      <span className="ap-pager-count">{pager.from}–{pager.to} of {pager.total}</span>
+      <button type="button" className="ap-btn ap-btn-ghost ap-btn-sm" onClick={pager.prev} disabled={pager.page === 0}>
+        <ChevronLeft size={14} /> Previous
+      </button>
+      <span className="ap-pager-page">Page {pager.page + 1} of {pager.pages}</span>
+      <button type="button" className="ap-btn ap-btn-primary ap-btn-sm" onClick={pager.next} disabled={pager.page >= pager.pages - 1}>
+        Next <ChevronRight size={14} />
+      </button>
+    </div>
+  );
+}
+
 /* ---------- buttons, badges, notices ---------- */
 
 export function Button({ variant = "primary", small = false, icon: Icon, children, className = "", ...rest }) {
@@ -204,7 +264,7 @@ export function RejectDialog({ title = "Reason for returning", value, onChange, 
     <div className="ap-modal-back" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="ap-modal" role="dialog" aria-modal="true" aria-label={title}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="ap-card-title">{title}</h3>
+          <h3 className="ap-card-title">{title}<Req /></h3>
           <button type="button" onClick={onCancel} aria-label="Close" className="text-[var(--muted)]"><X size={18} /></button>
         </div>
         {error && <div className="mb-3"><Notice kind="error">{error}</Notice></div>}
@@ -214,53 +274,6 @@ export function RejectDialog({ title = "Reason for returning", value, onChange, 
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ---------- tiny charts ---------- */
-
-// rows: [{ label, values: [n, n] }], series: ["BSIT", "BSCS"] — grouped bars like the Dean overview.
-// When the series are school codes (SCS, SED …) each school gets its own colour.
-export function GroupedBars({ rows, series }) {
-  const max = Math.max(1, ...rows.flatMap((r) => r.values));
-  const look = (i) => {
-    const color = SCHOOL_COLORS[series[i]];
-    return color ? { className: "", style: { background: color } } : { className: `s${i % 6}`, style: {} };
-  };
-  return (
-    <div>
-      <div className="ap-legend">
-        {series.map((s, i) => <span key={s}><i className={look(i).className} style={look(i).style} />{s}</span>)}
-      </div>
-      <div className="ap-bars">
-        {rows.map((r) => (
-          <div key={r.label} className="ap-bar-row">
-            <span className="font-semibold text-[var(--ink)]">{r.label}</span>
-            <div className="ap-bar-stack">
-              {r.values.map((v, i) => (
-                <div key={i} className={`ap-bar ${look(i).className}`} style={{ ...look(i).style, width: `${(v / max) * 100}%` }} />
-              ))}
-            </div>
-            <span className="text-[var(--ink-2)] font-semibold tabular-nums">{r.values.join(" · ")}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function SingleBars({ rows }) {
-  const max = Math.max(1, ...rows.map((r) => r.value));
-  return (
-    <div className="ap-bars">
-      {rows.map((r) => (
-        <div key={r.label} className="ap-bar-row">
-          <span className="font-semibold text-[var(--ink)]">{r.label}</span>
-          <div className="ap-bar-stack"><div className="ap-bar s0" style={{ width: `${(r.value / max) * 100}%` }} /></div>
-          <span className="text-[var(--ink-2)] font-semibold tabular-nums">{r.value.toLocaleString("en-US")}</span>
-        </div>
-      ))}
     </div>
   );
 }

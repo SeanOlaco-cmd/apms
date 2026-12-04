@@ -4,23 +4,29 @@ import { Award, Briefcase, ClipboardList, PieChart as PieIcon, Presentation, Use
 import { useAcademic } from "../../context/AcademicContext";
 import { num } from "../../lib/format";
 import { cellValue } from "../../lib/deptAchievements";
-import { achievementDetails, collegeSummary, usePresidentData } from "../../lib/presidentData";
+import { achievementDetails, collegeSummary, enrollmentTrend, usePresidentData } from "../../lib/presidentData";
 import ClassMonitoringAnalytics from "../../components/ClassMonitoringAnalytics";
+import { EnrollmentTrend, YearLevelChart } from "../../components/EnrollmentCharts";
 import { FacultyTiles } from "../../components/DepartmentReport";
 import PieChart from "../../components/PieChart";
 import {
-  Button, Card, Empty, GroupedBars, Loading, PageHeader, Pills, SearchBox, SectionTitle, SingleBars, Tile, TileGrid,
+  Button, Card, Empty, Loading, PageHeader, PagerNav, Pills, SearchBox, SectionTitle, Tile, TileGrid, usePager,
 } from "../../components/ui";
 
 export default function PresidentOverview() {
   const navigate = useNavigate();
-  const { schools, programs, periods, inYear } = useAcademic();
+  const academic = useAcademic();
+  const { schools, programs, periods, inYear, inPrevious, hasPrevious, previousLabel } = academic;
   const data = usePresidentData();
   const [moduleId, setModuleId] = useState("all");
   const [query, setQuery] = useState("");
 
   // The President only works with fully approved data.
   const c = collegeSummary(data, { schools, programs, periods, inYear });
+  // The same numbers for the period before, to compare with.
+  const before = hasPrevious ? collegeSummary(data, { schools, programs, periods, inYear: inPrevious }) : null;
+  const vs = (now, then, invert = false) => ({ now, before: before ? then : null, invert, label: previousLabel });
+  const trend = enrollmentTrend(data.enr, academic);
   const loading = data.loading;
 
   const moduleOptions = [
@@ -37,6 +43,7 @@ export default function PresidentOverview() {
     .sort((a, b) => String(a.school?.code).localeCompare(String(b.school?.code))
       || String(a.module?.name).localeCompare(String(b.module?.name))
       || String(a.recipient_name).localeCompare(String(b.recipient_name)));
+  const pager = usePager(achievementRows, 5, `${moduleId}|${needle}`);
 
   return (
     <>
@@ -47,9 +54,12 @@ export default function PresidentOverview() {
       <Card>
         {loading ? <Loading /> : (
           <TileGrid min="10rem">
-            <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(c.totalEnrolled)} note="latest approved report per program" />
-            <Tile icon={ClipboardList} tone="blue" label="Programs Reporting" value={`${c.reporting} / ${c.programCount}`} note="with an approved report" />
-            <Tile icon={UserMinus} tone="red" label="Total Dropouts" value={num(c.dropouts)} note="selected period" />
+            <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(c.totalEnrolled)} note="latest approved report per program"
+              delta={vs(c.totalEnrolled, before?.totalEnrolled)} />
+            <Tile icon={ClipboardList} tone="blue" label="Programs Reporting" value={`${c.reporting} / ${c.programCount}`} note="with an approved report"
+              delta={vs(c.reporting, before?.reporting)} />
+            <Tile icon={UserMinus} tone="red" label="Total Dropouts" value={num(c.dropouts)} note="selected period"
+              delta={vs(c.dropouts, before?.dropouts, true)} />
           </TileGrid>
         )}
       </Card>
@@ -58,7 +68,8 @@ export default function PresidentOverview() {
         <SectionTitle icon={PieIcon} tone="lavender" title="Students per School"
           subtitle="Share of the college's enrollees in each school (latest approved report per program)." />
         {loading ? <Loading /> : c.totalEnrolled === 0 ? <Empty>No approved enrollment reports for this period yet.</Empty>
-          : <PieChart rows={c.bySchool} title="Students per school" />}
+          : <PieChart rows={c.bySchool} title="Students per school" centerLabel="enrollees"
+            previous={before?.totalEnrolled ? before.bySchool : null} previousLabel={previousLabel} />}
       </Card>
 
       <Card>
@@ -67,21 +78,24 @@ export default function PresidentOverview() {
       </Card>
 
       <Card>
-        <SectionTitle icon={Users} tone="blue" title="Enrollment by Year Level" subtitle="Students per year level in each school." />
+        <SectionTitle icon={Users} tone="blue" title="Enrollment by Year Level"
+          subtitle="Students per year level, compared with the previous period or split by school." />
         {loading ? <Loading /> : c.totalEnrolled === 0 ? <Empty>No approved enrollment reports for this period yet.</Empty>
-          : <GroupedBars rows={c.byYear} series={schools.map((s) => s.code)} />}
+          : <YearLevelChart rows={c.byYear} previousRows={before?.byYear ?? null} groups={schools.map((s) => s.code)} previousLabel={previousLabel} />}
       </Card>
 
       <Card>
-        <SectionTitle icon={Users} tone="orange" title="Enrollment Trend" subtitle="College-wide enrollees per semester (approved reports)." />
-        {loading ? <Loading /> : c.trend.length === 0 ? <Empty>No approved enrollment reports yet.</Empty> : <SingleBars rows={c.trend} />}
+        <SectionTitle icon={Users} tone="orange" title="Enrollment Trend"
+          subtitle="College-wide enrollees over time (approved reports). The selected period is highlighted." />
+        {loading ? <Loading /> : <EnrollmentTrend points={trend} />}
       </Card>
 
-      <ClassMonitoringAnalytics logs={c.logs} schools={schools} />
+      <ClassMonitoringAnalytics logs={c.logs} previousLogs={before ? before.logs : null} schools={schools} />
 
       <Card>
         <SectionTitle icon={Award} tone="orange" title="Departmental Achievements"
-          subtitle={`Approved achievements and board exam passers · ${num(c.achievements.length)} in the selected period.`} />
+          subtitle={`Approved achievements and board exam passers · ${num(c.achievements.length)} in the selected period.`}
+          right={<PagerNav pager={pager} label="achievements" />} />
         {loading ? <Loading /> : c.achievements.length === 0 ? <Empty>No approved achievements for this period yet.</Empty> : (
           <>
             <div className="ap-toolbar mb-4">
@@ -95,7 +109,7 @@ export default function PresidentOverview() {
                     <tr>{["Name", "School", "Achievement", "Details"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
                   </thead>
                   <tbody>
-                    {achievementRows.map((r) => (
+                    {pager.rows.map((r) => (
                       <tr key={r.id}>
                         <td className="py-3 px-4 strong">{r.recipient_name}</td>
                         <td className="py-3 px-4">{r.school?.code ?? "—"}</td>

@@ -5,13 +5,17 @@ import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
 import { countTypes } from "../../components/RetentionTiles";
 import { formatDate, latestBy, num, pct } from "../../lib/format";
+import { periodShort } from "../../lib/academic";
+import { enrollmentTrend } from "../../lib/presidentData";
+import { EnrollmentTrend } from "../../components/EnrollmentCharts";
 import {
   Card, Empty, Loading, Notice, PageHeader, SearchBox, SectionTitle, Tile, TileGrid, TypeBadge,
 } from "../../components/ui";
 
 export default function DHOverview() {
   const navigate = useNavigate();
-  const { inYear, activePeriod } = useAcademic();
+  const academic = useAcademic();
+  const { inYear, inPrevious, hasPrevious, previousLabel, activePeriod, program, periods } = academic;
   const enr = useApi("/enrollment");
   const recs = useApi("/retention-records");
   const [query, setQuery] = useState("");
@@ -25,14 +29,16 @@ export default function DHOverview() {
   const previous = current
     ? latestBy(valid.filter((r) => Number(r.academic_period_id) < Number(current.academic_period_id)))
     : null;
-  const growth = current && previous && Number(previous.total_enrolled) > 0
-    ? Math.round(((current.total_enrolled - previous.total_enrolled) / previous.total_enrolled) * 100)
-    : null;
+  const previousPeriodLabel = previous
+    ? periodShort(previous.academic_period ?? periods.find((p) => p.id === Number(previous.academic_period_id))) : "";
   const total = Number(current?.total_enrolled ?? 0);
+  const trend = enrollmentTrend(valid, { ...academic, programs: program ? [program] : [] }, () => true,
+    ["pending", "dean_approved", "approved"]);
 
   // Same rule for retention: skip records whose report was returned.
   const records = recs.data.filter((r) => inYear(r) && r.report?.status !== "rejected");
   const c = countTypes(records);
+  const before = hasPrevious ? countTypes(recs.data.filter((r) => inPrevious(r) && r.report?.status !== "rejected")) : null;
   const needle = query.trim().toLowerCase();
   const recent = [...records]
     .filter((r) => !needle || [r.student_name, r.student_no, r.reason, r.record_date, formatDate(r.record_date)]
@@ -58,13 +64,20 @@ export default function DHOverview() {
         {enr.loading ? <Loading /> : (
           <TileGrid min="10rem">
             <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(total)}
-              note={growth === null ? "No previous term to compare" : `${growth >= 0 ? "▲ +" : "▼ "}${growth}% vs. last term`}
-              noteClass={growth !== null && growth >= 0 ? "up" : ""} />
-            <Tile icon={UserPlus} tone="green" label="New Students" value={num(current?.new_students)} note={note(current?.new_students)} />
-            <Tile icon={UserCheck} tone="orange" label="Old Students" value={num(current?.old_students)} note={note(current?.old_students)} />
+              delta={{ now: total, before: previous ? previous.total_enrolled : null, label: previousPeriodLabel }} />
+            <Tile icon={UserPlus} tone="green" label="New Students" value={num(current?.new_students)} note={note(current?.new_students)}
+              delta={{ now: current?.new_students ?? 0, before: previous ? previous.new_students : null, label: previousPeriodLabel }} />
+            <Tile icon={UserCheck} tone="orange" label="Old Students" value={num(current?.old_students)} note={note(current?.old_students)}
+              delta={{ now: current?.old_students ?? 0, before: previous ? previous.old_students : null, label: previousPeriodLabel }} />
           </TileGrid>
         )}
         {!enr.loading && !current && <p className="ap-hint mt-3">No enrollment report for this academic year yet.</p>}
+      </Card>
+
+      <Card>
+        <SectionTitle icon={Users} tone="orange" title="Enrollment Trend"
+          subtitle="Your program's enrollees over time (returned reports excluded). The selected period is highlighted." />
+        {enr.loading ? <Loading /> : <EnrollmentTrend points={trend} emptyText="No enrollment reports yet." />}
       </Card>
 
       <Card>
@@ -73,7 +86,8 @@ export default function DHOverview() {
         <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(20rem, 1fr))" }}>
           <div className="grid gap-3">
             <TileGrid min="8.5rem">
-              <Tile icon={UserMinus} tone="red" label="Dropped" value={num(c.dropped)} note={note(c.dropped)} />
+              <Tile icon={UserMinus} tone="red" label="Dropped" value={num(c.dropped)} note={note(c.dropped)}
+                delta={{ now: c.dropped, before: before ? before.dropped : null, invert: true, label: previousLabel }} />
               <Tile icon={ArrowLeftRight} tone="purple" label="Shiftee" value={num(c.shiftees)} note={note(c.shiftees)} />
               <Tile icon={ArrowLeftRight} tone="blue" label="Transferee" value={num(c.transferees)} note={note(c.transferees)} />
             </TileGrid>

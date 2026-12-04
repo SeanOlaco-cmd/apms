@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programChip } from "../../lib/academic";
+import { FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programChip, programName } from "../../lib/academic";
 import { formatDate } from "../../lib/format";
 import RowReview from "../../components/RowReview";
-import { Card, Empty, Loading, Notice, PageHeader, Pills, SearchBox, StatusBadge } from "../../components/ui";
+import { Card, Empty, Loading, Notice, PageHeader, PagerNav, Pills, SearchBox, SectionTitle, StatusBadge, usePager } from "../../components/ui";
 
 const STATUS_PILLS = [
   { value: "all", label: "All status" },
@@ -36,6 +36,7 @@ export default function VPAAFaculty() {
     .filter((r) => status === "all" || r.status === status)
     .filter((r) => !needle || r.employee_name.toLowerCase().includes(needle))
     .sort((a, b) => b.id - a.id);
+  const pager = usePager(rows, 5, `${program}|${status}|${needle}`);
 
   const pendingCount = inScope.filter((r) => r.status === "pending").length;
   const schoolCode = (r) => r.school?.code ?? schools.find((s) => s.id === r.school_id)?.code ?? "—";
@@ -58,6 +59,8 @@ export default function VPAAFaculty() {
       </div>
 
       <Card>
+        <SectionTitle title="Faculty records" subtitle={`${rows.length} record${rows.length === 1 ? "" : "s"} · newest first`}
+          right={<PagerNav pager={pager} label="faculty records" />} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No faculty records match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -65,11 +68,11 @@ export default function VPAAFaculty() {
                 <tr>{["Name", "School", "Program", "Type", "Position", "Degree", "Submitted", "Status", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.employee_name}</td>
                     <td className="py-3 px-4">{schoolCode(r)}</td>
-                    <td className="py-3 px-4">{r.program ? programChip(r.program) : "—"}</td>
+                    <td className="py-3 px-4">{r.program ? programName(r.program) : "—"}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_TYPES, r.employment_type)}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_POSITIONS, r.position)}</td>
                     <td className="py-3 px-4">{degreeText(r)}</td>

@@ -4,7 +4,7 @@ import { useAcademic } from "../../context/AcademicContext";
 import { formatDate } from "../../lib/format";
 import { cellValue } from "../../lib/deptAchievements";
 import RowReview from "../../components/RowReview";
-import { Card, Empty, Loading, Notice, PageHeader, Pills, SearchBox, StatusBadge } from "../../components/ui";
+import { Card, Empty, Loading, Notice, PageHeader, PagerNav, Pills, SearchBox, SectionTitle, StatusBadge, usePager } from "../../components/ui";
 
 const STATUS_PILLS = [
   { value: "all", label: "All status" },
@@ -43,6 +43,7 @@ export default function VPAAAchievements() {
     .filter((r) => status === "all" || r.status === status)
     .filter((r) => !needle || (r.recipient_name ?? "").toLowerCase().includes(needle))
     .sort((a, b) => b.id - a.id);
+  const pager = usePager(rows, 5, `${moduleId}|${status}|${needle}`);
 
   const pendingCount = inScope.filter((r) => r.status === "pending").length;
 
@@ -64,6 +65,8 @@ export default function VPAAAchievements() {
       </div>
 
       <Card>
+        <SectionTitle title="Achievement records" subtitle={`${rows.length} record${rows.length === 1 ? "" : "s"} · newest first`}
+          right={<PagerNav pager={pager} label="achievement records" />} />
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No achievement records match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -71,7 +74,7 @@ export default function VPAAAchievements() {
                 <tr>{["Name", "School", "Module", "Details", "Submitted", "Status", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.recipient_name}</td>
                     <td className="py-3 px-4">{r.school?.code ?? "—"}</td>

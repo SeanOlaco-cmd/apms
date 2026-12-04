@@ -68,7 +68,7 @@ function Shell({ role }) {
             <img src={logo} alt="City College of Tagaytay crest" draggable={false} />
           </div>
           <div className="min-w-0">
-            <div className="ap-brand-title">City College of Tagaytay <span className="ap-chip-cct">CCT</span></div>
+            <div className="ap-brand-title">City College of Tagaytay</div>
             <div className="ap-brand-sub">CCT Academic Affairs</div>
           </div>
         </div>

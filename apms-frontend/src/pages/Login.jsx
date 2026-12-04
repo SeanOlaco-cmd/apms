@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Send, ShieldCheck, User } from "lucide-react";
+import { ArrowLeft, ArrowRight, Send, ShieldCheck, User } from "lucide-react";
 import api from "../api/axios";
 import { HOME_BY_ROLE, setSession } from "../lib/session";
-import { PASSWORD_MAX } from "../lib/account";
+import PasswordInput from "../components/PasswordInput";
+import { Req } from "../components/ui";
 import schoolLogo from "../assets/school-logo.png";
 import campus from "../assets/background.jpg";
 
@@ -16,21 +17,6 @@ const ENDED = {
   idle: "You were signed out after 30 minutes without activity.",
   1: "Your session ended. This happens when your account signs in on another computer or the System Administrator changes it. Please sign in again.",
 };
-
-function PasswordInput({ id, value, onChange, placeholder, autoComplete }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="ap-input-icon">
-      <LockKeyhole size={17} aria-hidden="true" />
-      <input id={id} className="ap-input" type={show ? "text" : "password"} autoComplete={autoComplete} required
-        value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={PASSWORD_MAX}
-        style={{ paddingRight: "2.8rem" }} />
-      <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
-        {show ? <EyeOff size={17} /> : <Eye size={17} />}
-      </button>
-    </div>
-  );
-}
 
 // "Forgot password?": sends a request to the System Administrator, who checks who it is
 // and hands over a temporary password in person. The reply is the same whether or not
@@ -78,7 +64,7 @@ function ForgotPassword({ onBack }) {
           {error && <div className="ap-notice ap-notice-error" role="alert" style={{ marginBottom: "1rem" }}><span>{error}</span></div>}
           <form onSubmit={send} style={{ display: "grid", gap: "1.1rem" }}>
             <div>
-              <label className="ap-label" htmlFor="forgot-username">Username</label>
+              <label className="ap-label" htmlFor="forgot-username">Username<Req /></label>
               <div className="ap-input-icon">
                 <User size={17} aria-hidden="true" />
                 <input id="forgot-username" className="ap-input" required autoComplete="username" maxLength={50}
@@ -157,7 +143,7 @@ export default function Login() {
 
               <form onSubmit={handleLogin} style={{ display: "grid", gap: "1.1rem" }}>
                 <div>
-                  <label className="ap-label" htmlFor="login-id">Username</label>
+                  <label className="ap-label" htmlFor="login-id">Username<Req /></label>
                   <div className="ap-input-icon">
                     <User size={17} aria-hidden="true" />
                     <input id="login-id" className="ap-input" type="text" autoComplete="username" required
@@ -166,13 +152,13 @@ export default function Login() {
                 </div>
                 <div>
                   <div className="flex items-center justify-between">
-                    <label className="ap-label" htmlFor="login-password">Password</label>
+                    <label className="ap-label" htmlFor="login-password">Password<Req /></label>
                     <button type="button" className="ap-crumb" style={{ marginBottom: "0.4rem" }}
                       onClick={() => { setForgot(true); setError(""); setNotice(""); }}>
                       Forgot password?
                     </button>
                   </div>
-                  <PasswordInput id="login-password" value={password} onChange={setPassword}
+                  <PasswordInput icon id="login-password" required value={password} onChange={(e) => setPassword(e.target.value)}
                     autoComplete="current-password" placeholder="Enter your password" />
                 </div>
                 <button type="submit" className="ap-btn ap-btn-primary" disabled={loading} aria-busy={loading}

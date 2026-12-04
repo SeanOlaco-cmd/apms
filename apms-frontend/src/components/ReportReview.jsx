@@ -3,14 +3,15 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, ClipboardCheck, UserMinus, X } from "lucide-react";
 import api from "../api/axios";
 import useApi, { apiError } from "../lib/useApi";
-import { isMajor, programChip } from "../lib/academic";
+import { isMajor, programName } from "../lib/academic";
 import EnrollmentGrid from "./EnrollmentGrid";
 import RetentionProfile from "./RetentionProfile";
 import { profileText } from "../lib/retention";
 import { formatDate, num } from "../lib/format";
 import { countTypes } from "./RetentionTiles";
 import {
-  Button, Card, Field, Loading, LockedPeriod, Notice, PageHeader, StatusBadge, TextArea, Tile, TileGrid, TypeBadge,
+  Button, Card, Field, Loading, LockedPeriod, Notice, PageHeader, PagerNav, Req, StatusBadge, Tile, TileGrid, TypeBadge,
+  usePager,
 } from "./ui";
 
 // Read-only view of one submitted report with the approve / return controls.
@@ -47,7 +48,8 @@ export default function ReportReview({ viewer, backPath }) {
   const period = report?.academic_period;
   const records = report?.records ?? [];
   const c = countTypes(records);
-  const programText = program ? (isMajor(program) ? programChip(program) : program.code) : "";
+  const programText = program ? programName(program) : "";
+  const pager = usePager(records, 5);
   // The VPAA gets no names or personal details, only the totals in report.profile.
   const showsPeople = records.some((r) => "student_name" in r);
 
@@ -101,6 +103,10 @@ export default function ReportReview({ viewer, backPath }) {
             </Card>
           )}
           <Card>
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+              <h2 className="ap-card-title">Records in this report ({num(records.length)})</h2>
+              <PagerNav pager={pager} label="records" />
+            </div>
             <div className="ap-table-wrap">
               <table className="ap-table">
                 <thead>
@@ -110,14 +116,14 @@ export default function ReportReview({ viewer, backPath }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {records.map((r, i) => (
+                  {pager.rows.map((r, i) => (
                     <tr key={r.id}>
                       {showsPeople ? (
                         <>
                           <td className="py-3 px-4 strong">{r.student_name}</td>
                           <td className="py-3 px-4">{r.student_no}</td>
                         </>
-                      ) : <td className="py-3 px-4 strong">{i + 1}</td>}
+                      ) : <td className="py-3 px-4 strong">{pager.from + i}</td>}
                       <td className="py-3 px-4">{programText}</td>
                       <td className="py-3 px-4"><TypeBadge type={r.type} /></td>
                       <td className="py-3 px-4">{r.reason}</td>
@@ -138,7 +144,7 @@ export default function ReportReview({ viewer, backPath }) {
           {actionable ? (
             <>
               <label className="ap-label" htmlFor="reject-reason">
-                Reason for returning <span style={{ fontWeight: 400 }}>(required only if returning it)</span>
+                Reason for returning<Req /> <span style={{ fontWeight: 400 }}>(required only if returning it)</span>
               </label>
               <input id="reject-reason" className="ap-input" value={reason} onChange={(e) => setReason(e.target.value)}
                 placeholder="Add feedback for the department head…" />

@@ -3,10 +3,10 @@ import { RefreshCw, Send } from "lucide-react";
 import api from "../../api/axios";
 import useApi, { apiError } from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { FACULTY_DEGREES, FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programChip, pursuingOptions } from "../../lib/academic";
+import { FACULTY_DEGREES, FACULTY_POSITIONS, FACULTY_TYPES, degreeText, labelOf, programName, pursuingOptions } from "../../lib/academic";
 import {
-  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, SearchBox, SelectInput,
-  StatusBadge, TextArea, TextInput,
+  Button, Card, Empty, Field, Loading, LockedPeriod, Notice, PageHeader, PagerNav, Req, SearchBox, SelectInput,
+  StatusBadge, TextArea, TextInput, usePager,
 } from "../../components/ui";
 
 const blank = () => ({ employee_name: "", employment_type: "", position: "", highest_education: "", pursuing_degree: "", program_id: "", notes: "" });
@@ -35,6 +35,7 @@ export default function DeanFaculty() {
   const rows = data.filter(inYear)
     .filter((r) => !needle || r.employee_name.toLowerCase().includes(needle))
     .sort((a, b) => b.id - a.id);
+  const pager = usePager(rows, 5, needle);
 
   const reset = () => { setForm(blank()); setEditId(null); setError(""); };
 
@@ -88,31 +89,32 @@ export default function DeanFaculty() {
         subtitle={`Manually record the employment details of a ${school?.name ?? "school"} faculty member.`} />
 
       <Card>
-        <h2 className="ap-card-title mb-4">{editId ? "Edit Faculty Record" : "New Faculty Record"}</h2>
+        <h2 className="ap-card-title mb-1">{editId ? "Edit Faculty Record" : "New Faculty Record"}</h2>
+        <p className="ap-hint mb-4" style={{ marginTop: 0 }}>Fields marked <Req /> are required.</p>
         {success && <div className="mb-4"><Notice kind="success">{success}</Notice></div>}
         {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
         <div className="ap-form-grid">
           <LockedPeriod period={activePeriod} />
-          <Field label="Name" className="span-2">
+          <Field label="Name" className="span-2" required>
             <TextInput value={form.employee_name} onChange={(e) => set("employee_name")(e.target.value)} placeholder="Enter faculty name…" />
           </Field>
-          <Field label="Type">
+          <Field label="Type" required>
             <SelectInput value={form.employment_type} onChange={set("employment_type")} options={FACULTY_TYPES} placeholder="Select type…" />
           </Field>
-          <Field label="Position">
+          <Field label="Position" required>
             <SelectInput value={form.position} onChange={set("position")} options={FACULTY_POSITIONS} placeholder="Select position…" />
           </Field>
-          <Field label="Highest degree finished">
+          <Field label="Highest degree finished" required>
             <SelectInput value={form.highest_education} onChange={setDegree} options={FACULTY_DEGREES} placeholder="Select degree…" />
           </Field>
           <Field label="Currently taking (optional)" hint="A higher degree the faculty member is studying for now.">
             <SelectInput value={form.pursuing_degree} onChange={set("pursuing_degree")} placeholder="None"
               options={pursuingOptions(form.highest_education)} disabled={form.highest_education === "doctorate"} />
           </Field>
-          <Field label="Program" className="span-2" hint="Needed for the VPAA's Class Monitoring list of instructors.">
+          <Field label="Program (optional)" className="span-2" hint="Needed for the VPAA's Class Monitoring list of instructors.">
             <SelectInput value={form.program_id} onChange={set("program_id")} placeholder="All programs / general"
-              options={programs.map((p) => ({ value: String(p.id), label: programChip(p) }))} />
+              options={programs.map((p) => ({ value: String(p.id), label: programName(p) }))} />
           </Field>
           <Field label="Notes (optional)" className="span-2">
             <TextArea value={form.notes} onChange={(e) => set("notes")(e.target.value)} placeholder="Add any additional notes…" />
@@ -129,8 +131,9 @@ export default function DeanFaculty() {
       <Card>
         <div className="flex items-center justify-between gap-4 flex-wrap mb-4">
           <h2 className="ap-card-title">Recorded faculty</h2>
-          <SearchBox value={query} onChange={setQuery} placeholder="Search a faculty name…" />
+          <PagerNav pager={pager} label="faculty records" />
         </div>
+        <div className="mb-4"><SearchBox value={query} onChange={setQuery} placeholder="Search a faculty name…" /></div>
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No faculty records for this academic year.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -138,13 +141,13 @@ export default function DeanFaculty() {
                 <tr>{["Name", "Type", "Position", "Degree", "Program", "Status", ""].map((h, i) => <th key={i} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
+                {pager.rows.map((r) => (
                   <tr key={r.id}>
                     <td className="py-3 px-4 strong">{r.employee_name}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_TYPES, r.employment_type)}</td>
                     <td className="py-3 px-4">{labelOf(FACULTY_POSITIONS, r.position)}</td>
                     <td className="py-3 px-4">{degreeText(r)}</td>
-                    <td className="py-3 px-4">{r.program ? programChip(r.program) : "—"}</td>
+                    <td className="py-3 px-4">{r.program ? programName(r.program) : "—"}</td>
                     <td className="py-3 px-4">
                       <StatusBadge status={r.status} viewer="dean" flow="dean" />
                       {r.status === "rejected" && <p className="ap-hint" style={{ color: "#9b1c40" }}>{r.rejection_reason}</p>}

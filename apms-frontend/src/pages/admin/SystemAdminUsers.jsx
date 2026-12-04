@@ -3,12 +3,13 @@ import { LockOpen, Plus, RefreshCw, Save, X } from "lucide-react";
 import api from "../../api/axios";
 import useApi from "../../lib/useApi";
 import { useAcademic } from "../../context/AcademicContext";
-import { PASSWORD_MAX, USERNAME_HINT, USERNAME_PATTERN, firstError, passwordOk } from "../../lib/account";
+import { USERNAME_HINT, USERNAME_PATTERN, firstError, passwordOk } from "../../lib/account";
+import PasswordInput from "../../components/PasswordInput";
 import PasswordStrength from "../../components/PasswordStrength";
 import { getUser } from "../../lib/session";
-import { programChip } from "../../lib/academic";
+import { programName } from "../../lib/academic";
 import {
-  Button, Card, Empty, Field, Loading, Notice, PageHeader, Pills, SearchBox, SelectInput, TextInput,
+  Button, Card, Empty, Field, Loading, Notice, PageHeader, PagerNav, Pills, SearchBox, SelectInput, TextInput, usePager,
 } from "../../components/ui";
 
 const ROLES = [
@@ -34,7 +35,7 @@ const lastLogin = (u) => (u.last_login_at
   ? new Date(u.last_login_at).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })
   : "Never");
 
-const positionText = (u) => [roleLabel(u.role), u.school?.code, u.program ? programChip(u.program) : null].filter(Boolean).join(" · ");
+const positionText = (u) => [roleLabel(u.role), u.school?.code, u.program ? programName(u.program) : null].filter(Boolean).join(" · ");
 
 export default function SystemAdminUsers() {
   const me = getUser();
@@ -130,6 +131,7 @@ export default function SystemAdminUsers() {
   const rows = users
     .filter((u) => roleFilter === "all" || u.role === roleFilter)
     .filter((u) => !needle || [u.name, u.username, u.email].join(" ").toLowerCase().includes(needle));
+  const pager = usePager(rows, 10, `${roleFilter}|${needle}`);
 
   const title = { new: "New Account", edit: `Edit · ${target?.name}`, replace: `Replace · ${target?.name}` }[mode];
 
@@ -164,35 +166,35 @@ export default function SystemAdminUsers() {
           {error && <div className="mb-4"><Notice kind="error">{error}</Notice></div>}
 
           <div className="ap-form-grid">
-            <Field label="Full name">
+            <Field label="Full name" required>
               <TextInput value={form.name} onChange={(e) => set("name")(e.target.value)} placeholder="e.g. Maria L. Santos" />
             </Field>
-            <Field label="Username (used to log in)" hint={form.username && !usernameOk ? USERNAME_HINT : "e.g. dh.bsit or mlsantos"}>
+            <Field label="Username (used to log in)" required hint={form.username && !usernameOk ? USERNAME_HINT : "e.g. dh.bsit or mlsantos"}>
               <TextInput value={form.username} maxLength={20} onChange={(e) => set("username")(e.target.value)} placeholder="e.g. dh.bsit" />
             </Field>
             <Field label="Email (optional)">
               <input type="email" className="ap-input" value={form.email} onChange={(e) => set("email")(e.target.value)} placeholder="name@cct.edu.ph" />
             </Field>
-            <Field label={mode === "edit" ? "New password (leave blank to keep)" : "Initial password"}
+            <Field label={mode === "edit" ? "New password (leave blank to keep)" : "Initial password"} required={mode !== "edit"}
               hint={form.password ? "" : "The owner must change it the first time they log in."}>
-              <input type="password" className="ap-input" autoComplete="new-password" maxLength={PASSWORD_MAX}
+              <PasswordInput autoComplete="new-password" aria-label="Password"
                 value={form.password} onChange={(e) => set("password")(e.target.value)} />
               <PasswordStrength password={form.password} who={who} />
             </Field>
 
             {mode === "new" ? (
               <>
-                <Field label="Role">
+                <Field label="Role" required>
                   <SelectInput value={form.role} onChange={setRole} options={ROLES} />
                 </Field>
                 {needsSchool && (
-                  <Field label="School">
+                  <Field label="School" required>
                     <SelectInput value={form.school_id} onChange={setSchool} placeholder="Select school…"
                       options={schools.map((s) => ({ value: String(s.id), label: `${s.code} · ${s.name}` }))} />
                   </Field>
                 )}
                 {needsProgram && (
-                  <Field label="Program">
+                  <Field label="Program" required>
                     <SelectInput value={form.program_id} onChange={set("program_id")} disabled={!form.school_id}
                       placeholder={form.school_id ? "Select program…" : "Select a school first"}
                       options={programs.map((p) => ({ value: String(p.id), label: `${p.code} · ${p.name}` }))} />
@@ -220,6 +222,7 @@ export default function SystemAdminUsers() {
       </div>
 
       <Card>
+        {!loading && rows.length > 0 && <div className="flex mb-3"><PagerNav pager={pager} label="users" /></div>}
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No users match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
@@ -227,13 +230,13 @@ export default function SystemAdminUsers() {
                 <tr>{["Name", "Username", "Role", "School", "Program", "Last login", "Status", "Action"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
               </thead>
               <tbody>
-                {rows.map((u) => (
+                {pager.rows.map((u) => (
                   <tr key={u.id}>
                     <td className="py-3 px-4 strong">{u.name}</td>
                     <td className="py-3 px-4">{u.username ?? "—"}</td>
                     <td className="py-3 px-4">{roleLabel(u.role)}</td>
                     <td className="py-3 px-4">{u.school?.code ?? "—"}</td>
-                    <td className="py-3 px-4">{u.program ? programChip(u.program) : "—"}</td>
+                    <td className="py-3 px-4">{u.program ? programName(u.program) : "—"}</td>
                     <td className="py-3 px-4" title={u.last_login_ip ? `From ${u.last_login_ip}` : ""}>{lastLogin(u)}</td>
                     <td className="py-3 px-4">
                       <span className={`ap-badge ${u.is_active ? "b-approved" : "b-neutral"}`}>{u.is_active ? "Active" : "Inactive"}</span>

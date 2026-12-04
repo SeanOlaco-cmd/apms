@@ -1,10 +1,10 @@
 import { Award, Briefcase, GraduationCap, Users } from "lucide-react";
-import { programChip } from "../lib/academic";
+import { programName } from "../lib/academic";
 import { num } from "../lib/format";
 import { cellValue } from "../lib/deptAchievements";
 import { achievementDetails } from "../lib/presidentData";
 import ClassMonitoringAnalytics from "./ClassMonitoringAnalytics";
-import { Card, Empty, SectionTitle, Tile, TileGrid } from "./ui";
+import { Card, Empty, PagerNav, SectionTitle, Tile, TileGrid, usePager } from "./ui";
 
 export function FacultyTiles({ faculty }) {
   return (
@@ -20,9 +20,13 @@ export function FacultyTiles({ faculty }) {
 // One school's approved data: enrollment and retention per program, faculty,
 // achievements and class monitoring. Used by Reports per Department, the
 // printed report and the presentation.
-export default function DepartmentReport({ summary, showMonitoring = true }) {
+export default function DepartmentReport({ summary, previousLogs = null, showMonitoring = true, paged = true }) {
   const { perProgram, faculty, achievements, modules, logs } = summary;
   const nothing = perProgram.every((x) => !x.e && !x.dropped);
+  const sorted = [...achievements]
+    .sort((x, y) => String(x.module?.name).localeCompare(String(y.module?.name))
+      || String(x.recipient_name).localeCompare(String(y.recipient_name)));
+  const pager = usePager(sorted, paged ? 5 : Math.max(1, sorted.length), summary.perProgram[0]?.p?.school_id ?? "");
 
   return (
     <>
@@ -38,7 +42,7 @@ export default function DepartmentReport({ summary, showMonitoring = true }) {
               <tbody>
                 {perProgram.map(({ p, e, dropped, tIn, tOut, sIn, sOut }) => (
                   <tr key={p.id}>
-                    <td className="py-3 px-4 strong">{programChip(p)}</td>
+                    <td className="py-3 px-4 strong">{programName(p)}</td>
                     <td className="py-3 px-4">{e ? num(e.total_enrolled) : "—"}</td>
                     <td className="py-3 px-4">{e ? num(e.new_students) : "—"}</td>
                     <td className="py-3 px-4">{e ? num(e.old_students) : "—"}</td>
@@ -60,7 +64,8 @@ export default function DepartmentReport({ summary, showMonitoring = true }) {
 
       <Card>
         <SectionTitle icon={Award} tone="orange" title="Departmental Achievements"
-          subtitle="Approved achievements and board exam passers of this department." />
+          subtitle="Approved achievements and board exam passers of this department."
+          right={paged ? <PagerNav pager={pager} label="achievements" /> : null} />
         {modules.length === 0 ? <Empty>No achievement module for this department.</Empty> : (
           <>
             <TileGrid min="10rem">
@@ -76,10 +81,7 @@ export default function DepartmentReport({ summary, showMonitoring = true }) {
                     <tr>{["Name", "Achievement", "Details"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr>
                   </thead>
                   <tbody>
-                    {[...achievements]
-                      .sort((x, y) => String(x.module?.name).localeCompare(String(y.module?.name))
-                        || String(x.recipient_name).localeCompare(String(y.recipient_name)))
-                      .map((r) => (
+                    {pager.rows.map((r) => (
                         <tr key={r.id}>
                           <td className="py-3 px-4 strong">{r.recipient_name}</td>
                           <td className="py-3 px-4">{r.module?.name ?? "—"}</td>
@@ -94,7 +96,7 @@ export default function DepartmentReport({ summary, showMonitoring = true }) {
         )}
       </Card>
 
-      {showMonitoring && <ClassMonitoringAnalytics logs={logs} showSchoolFilter={false} title="Class Monitoring" />}
+      {showMonitoring && <ClassMonitoringAnalytics logs={logs} previousLogs={previousLogs} showSchoolFilter={false} title="Class Monitoring" />}
     </>
   );
 }

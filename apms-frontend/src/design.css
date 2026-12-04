@@ -348,3 +348,118 @@
 .ap-pw-list { list-style: none; margin: 0.45rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0.15rem 0.8rem; }
 .ap-pw-list li { display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; color: var(--muted); }
 .ap-pw-list li.ok { color: #1f9d61; }
+
+/* ---------- Dec 2026: required marks, paging, comparisons, charts ---------- */
+.ap-req { color: #e5484d; font-weight: 800; margin-left: 0.25rem; }
+[data-theme="dark"] .ap-req { color: #ff6b6f; }
+.ap-input-eye { position: relative; }
+.ap-input-eye .ap-input { padding-right: 2.8rem; }
+.ap-input-eye button { position: absolute; right: 0.8rem; top: 50%; transform: translateY(-50%); color: var(--muted); background: transparent; border: 0; cursor: pointer; display: grid; place-items: center; }
+
+.ap-pager { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-left: auto; }
+.ap-pager-count, .ap-pager-page { font-size: 0.8rem; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.ap-pager .ap-btn-sm { height: 2rem; padding: 0 0.7rem; }
+
+.ap-delta { font-size: 0.78rem; font-weight: 700; margin-top: 0.3rem; }
+.ap-delta.is-good { color: #1f9d61; }
+.ap-delta.is-bad { color: #d63a46; }
+.ap-delta.is-flat, .ap-delta.is-none { color: var(--muted); font-weight: 600; }
+[data-theme="dark"] .ap-delta.is-good { color: #5fd69a; }
+[data-theme="dark"] .ap-delta.is-bad { color: #ff7b84; }
+
+.ap-chart { margin: 0; }
+.ap-chart-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.ap-chart-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.ap-chart-axis { fill: var(--muted); font-size: 11px; font-weight: 600; }
+.ap-chart-x { fill: var(--muted); font-size: 11.5px; font-weight: 600; }
+.ap-chart-x.is-on { fill: var(--ink); font-weight: 800; }
+.ap-chart-val { fill: var(--ink-2); font-size: 11px; font-weight: 700; }
+.ap-chart-val.is-muted { fill: var(--muted); font-weight: 600; }
+.ap-chart-val.is-strong { fill: var(--ink); font-size: 13px; font-weight: 800; }
+.ap-chart-tag { fill: var(--crimson); font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.ap-chart-tag.is-muted { fill: var(--muted); }
+[data-theme="dark"] .ap-chart-tag { fill: #f6a4b8; }
+[data-theme="dark"] .ap-chart-tag.is-muted { fill: var(--muted); }
+.ap-chart-band { fill: var(--crimson-soft); }
+.ap-chart-cursor { stroke: var(--crimson-line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+
+.ap-gauge { margin: 0 auto; text-align: center; width: 100%; }
+.ap-gauge svg { width: 100%; height: auto; display: block; }
+.ap-gauge-value { fill: var(--ink); font-size: 28px; font-weight: 800; }
+
+.ap-stack-bar { display: flex; height: 0.9rem; border-radius: 999px; overflow: hidden; background: var(--line); gap: 2px; }
+.ap-stack-bar span { display: block; height: 100%; }
+.ap-legend b { color: var(--ink); }
+
+/* Current vs previous callouts beside a chart */
+.ap-compare { display: grid; gap: 0.75rem; align-content: start; }
+.ap-compare-box { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 1rem; padding: 0.9rem 1rem; }
+.ap-compare-box.is-current { border-color: var(--crimson-line); background: var(--crimson-soft); }
+.ap-compare-label { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ap-compare-box.is-current .ap-compare-label { color: var(--crimson); }
+[data-theme="dark"] .ap-compare-box.is-current .ap-compare-label { color: #f6a4b8; }
+.ap-compare-value { font-size: 1.7rem; font-weight: 800; color: var(--ink); line-height: 1.15; margin-top: 0.2rem; }
+.ap-compare-sub { font-size: 0.78rem; color: var(--muted); }
+.ap-chart-row { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr) 13rem; align-items: center; }
+@media (max-width: 900px) { .ap-chart-row { grid-template-columns: 1fr; } }
+.ap-gauge-row { display: grid; gap: 1.5rem; grid-template-columns: 15rem minmax(0, 1fr); align-items: center; }
+@media (max-width: 900px) { .ap-gauge-row { grid-template-columns: 1fr; } }
+.ap-pie-total { fill: var(--ink); font-size: 26px; font-weight: 800; }
+.ap-pie-diff { display: block; font-style: normal; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+.ap-pie-diff.is-good { color: #1f9d61; }
+.ap-pie-diff.is-bad { color: #d63a46; }
+.ap-pie-value { text-align: right; }
+
+/* ---------- Formal printed report (paper) ---------- */
+.ap-paper-wrap { background: var(--tile); border: 1px solid var(--tile-line); border-radius: 1.2rem; padding: 1.5rem; overflow-x: auto; }
+.ap-paper {
+  /* Always the light palette, so charts and text look the same on screen and on paper. */
+  --ink: #111111; --ink-2: #333333; --muted: #555555; --line: #c9c9c9; --card: #ffffff; --tile: #f4f4f4;
+  --tile-line: #d9d9d9; --field-line: #bdbdbd; --crimson: #8b1a3d; --crimson-soft: #f6e6eb; --crimson-line: #d9a3b4;
+  background: #fff; color: #111; max-width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm 16mm 14mm;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font-family: "Times New Roman", Times, Georgia, serif; font-size: 11.5pt; line-height: 1.45;
+}
+.ap-doc-letterhead { display: flex; align-items: center; justify-content: center; gap: 14px; padding-bottom: 8px; border-bottom: 3px double #111; }
+.ap-doc-letterhead img { width: 62px; height: 62px; object-fit: contain; }
+.ap-doc-school { font-size: 17pt; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; margin: 0; }
+.ap-doc-sub { font-size: 10pt; margin: 0; }
+.ap-doc-title { text-align: center; margin: 14px 0 10px; }
+.ap-doc-title h1 { font-size: 15pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; margin: 0; }
+.ap-doc-title p { margin: 2px 0 0; font-size: 11pt; }
+.ap-doc-meta { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 10pt; }
+.ap-doc-meta th, .ap-doc-meta td { border: 1px solid #111; padding: 3px 7px; text-align: left; }
+.ap-doc-meta th { background: #efefef; width: 16%; font-weight: 700; }
+.ap-doc-h1 { font-size: 12.5pt; font-weight: 700; text-transform: uppercase; margin: 16px 0 6px; }
+.ap-doc-h2 { font-size: 11.5pt; font-weight: 700; margin: 12px 0 5px; }
+.ap-doc-p { text-align: justify; margin: 0 0 8px; }
+.ap-doc-table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; font-size: 10pt; break-inside: auto; }
+.ap-doc-table caption { caption-side: top; text-align: left; font-style: italic; font-size: 10pt; padding-bottom: 3px; }
+.ap-doc-table th, .ap-doc-table td { border: 1px solid #111; padding: 3px 6px; vertical-align: top; }
+.ap-doc-table thead th { background: #e9e9e9; font-weight: 700; text-align: center; }
+.ap-doc-table td.num, .ap-doc-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.ap-doc-table thead th.num { text-align: center; }
+.ap-doc-table tfoot td { font-weight: 700; background: #f4f4f4; }
+.ap-doc-table td.empty { text-align: center; font-style: italic; color: #555; }
+.ap-doc-table tr { break-inside: avoid; }
+.ap-doc-figure { margin: 6px auto 12px; text-align: center; break-inside: avoid; max-width: 165mm; }
+.ap-doc-figure figcaption { font-size: 10pt; font-style: italic; margin-top: 4px; }
+.ap-doc-figure .ap-pie { justify-content: center; font-family: Arial, Helvetica, sans-serif; text-align: left; }
+.ap-doc-figure .ap-chart-svg, .ap-doc-figure .ap-legend { font-family: Arial, Helvetica, sans-serif; }
+.ap-doc-figure .ap-legend { justify-content: center; }
+.ap-doc-dept { margin-top: 4px; }
+.ap-doc-break-before { break-before: page; }
+.ap-doc-break { break-after: page; }
+.ap-doc-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 34px; break-inside: avoid; }
+.ap-doc-signs p { margin: 0 0 26px; font-size: 10.5pt; }
+.ap-doc-signs span { display: block; border-bottom: 1px solid #111; min-height: 1.3em; text-align: center; font-weight: 700; text-transform: uppercase; font-size: 10.5pt; }
+.ap-doc-signs small { display: block; text-align: center; font-size: 9.5pt; margin-top: 2px; }
+.ap-doc-foot { margin-top: 22px; padding-top: 6px; border-top: 1px solid #111; font-size: 8.5pt; color: #444; text-align: center; }
+
+@media print {
+  @page { size: A4; margin: 14mm 14mm 16mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 9pt "Times New Roman", serif; } }
+  .ap-paper-wrap { background: none !important; border: 0 !important; padding: 0 !important; overflow: visible !important; }
+  .ap-paper { box-shadow: none !important; max-width: none; min-height: 0; padding: 0; margin: 0; }
+  .ap-doc-print-only .ap-card, .ap-print-hide { display: none !important; }
+}
+.ap-flow > * + * { margin-top: 1.25rem; }
+.ap-doc-figure .ap-chart-svg { overflow: hidden; }

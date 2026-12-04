@@ -3,7 +3,7 @@ import { History, Lock, LogIn, ShieldAlert, ShieldCheck } from "lucide-react";
 import useApi from "../../lib/useApi";
 import { num } from "../../lib/format";
 import {
-  Card, Empty, Field, Loading, Notice, PageHeader, Pills, SearchBox, SectionTitle, Tile, TileGrid,
+  Card, Empty, Field, Loading, Notice, PageHeader, PagerNav, Pills, SearchBox, SectionTitle, Tile, TileGrid, usePager,
 } from "../../components/ui";
 
 const TABS = [
@@ -70,6 +70,7 @@ function LoginHistory() {
   const { data, loading, error } = useApi(`/security/logins${query({ search: s, event, from, to })}`, { initial: { events: [], summary: {} } });
   const rows = data.events ?? [];
   const sum = data.summary ?? {};
+  const pager = usePager(rows, 10, `${s}|${event}|${from}|${to}`);
 
   return (
     <>
@@ -87,14 +88,17 @@ function LoginHistory() {
           <SearchBox value={search} onChange={setSearch} placeholder="Search username, name or IP address…" />
           <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
-        <div className="mb-4"><Pills label="Event" options={EVENT_PILLS} value={event} onChange={setEvent} /></div>
+        <div className="mb-4 flex items-center gap-3 flex-wrap">
+          <Pills label="Event" options={EVENT_PILLS} value={event} onChange={setEvent} />
+          <PagerNav pager={pager} label="sign-in events" />
+        </div>
         {error && <Notice kind="error">{error}</Notice>}
         {loading ? <Loading /> : rows.length === 0 ? <Empty>No sign-in events match these filters.</Empty> : (
           <div className="ap-table-wrap">
             <table className="ap-table">
               <thead><tr>{["When", "Account", "Event", "IP address", "Device"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr></thead>
               <tbody>
-                {rows.map((e) => {
+                {pager.rows.map((e) => {
                   const [label, cls] = EVENTS[e.event] ?? [e.event, "b-neutral"];
                   return (
                     <tr key={e.id}>
@@ -126,6 +130,7 @@ function ActivityLog() {
   const [to, setTo] = useState("");
   const s = useDebounced(search);
   const { data: rows, loading, error } = useApi(`/security/activity${query({ search: s, action, from, to })}`);
+  const pager = usePager(rows, 10, `${s}|${action}|${from}|${to}`);
 
   return (
     <Card>
@@ -133,14 +138,17 @@ function ActivityLog() {
         <SearchBox value={search} onChange={setSearch} placeholder="Search a name or what was done…" />
         <DateRange from={from} to={to} setFrom={setFrom} setTo={setTo} />
       </div>
-      <div className="mb-4"><Pills label="Action" options={ACTION_PILLS} value={action} onChange={setAction} /></div>
+      <div className="mb-4 flex items-center gap-3 flex-wrap">
+        <Pills label="Action" options={ACTION_PILLS} value={action} onChange={setAction} />
+        <PagerNav pager={pager} label="activity" />
+      </div>
       {error && <Notice kind="error">{error}</Notice>}
       {loading ? <Loading /> : rows.length === 0 ? <Empty>No activity matches these filters.</Empty> : (
         <div className="ap-table-wrap">
           <table className="ap-table">
             <thead><tr>{["When", "Who", "What happened", "IP address"].map((h) => <th key={h} className="py-3 px-4">{h}</th>)}</tr></thead>
             <tbody>
-              {rows.map((a) => (
+              {pager.rows.map((a) => (
                 <tr key={a.id}>
                   <td className="py-3 px-4" style={{ whiteSpace: "nowrap" }}>{when(a.created_at)}</td>
                   <td className="py-3 px-4">

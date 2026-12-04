@@ -1,27 +1,34 @@
 import { useState } from "react";
-import { Award, Briefcase, ClipboardList, PieChart as PieIcon, Presentation, Printer, UserMinus, Users } from "lucide-react";
+import { Award, ClipboardList, Presentation, Printer, UserMinus, Users } from "lucide-react";
 import { useAcademic } from "../../context/AcademicContext";
 import { formatDate, num } from "../../lib/format";
 import { cellValue } from "../../lib/deptAchievements";
 import {
-  achievementDetails, collegeSummary, departmentSummary, selectionLabel, usePresidentData,
+  achievementDetails, collegeSummary, departmentSummary, enrollmentTrend, selectionLabel, usePresidentData,
 } from "../../lib/presidentData";
 import { printPage } from "../../lib/print";
 import ClassMonitoringAnalytics from "../../components/ClassMonitoringAnalytics";
 import DepartmentReport, { FacultyTiles } from "../../components/DepartmentReport";
+import { EnrollmentTrend, YearLevelChart } from "../../components/EnrollmentCharts";
+import FormalReport from "../../components/FormalReport";
 import PieChart from "../../components/PieChart";
 import PresentationMode from "../../components/PresentationMode";
 import {
-  Button, Card, Empty, GroupedBars, Loading, Notice, PageHeader, Pills, SectionTitle, Tile, TileGrid,
+  Button, Card, Empty, Loading, Notice, PageHeader, Pills, Tile, TileGrid,
 } from "../../components/ui";
 
-function CollegeTiles({ c }) {
+function CollegeTiles({ c, b, previousLabel }) {
+  const vs = (now, then, invert = false) => ({ now, before: b ? then : null, invert, label: previousLabel });
   return (
     <TileGrid min="10rem">
-      <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(c.totalEnrolled)} note="latest approved report per program" />
-      <Tile icon={ClipboardList} tone="blue" label="Programs Reporting" value={`${c.reporting} / ${c.programCount}`} note="with an approved report" />
-      <Tile icon={UserMinus} tone="red" label="Total Dropouts" value={num(c.dropouts)} note="selected period" />
-      <Tile icon={Award} tone="orange" label="Achievements" value={num(c.achievements.length)} note="approved names" />
+      <Tile icon={Users} tone="lavender" label="Total Enrollees" value={num(c.totalEnrolled)} note="latest approved report per program"
+        delta={vs(c.totalEnrolled, b?.totalEnrolled)} />
+      <Tile icon={ClipboardList} tone="blue" label="Programs Reporting" value={`${c.reporting} / ${c.programCount}`} note="with an approved report"
+        delta={vs(c.reporting, b?.reporting)} />
+      <Tile icon={UserMinus} tone="red" label="Total Dropouts" value={num(c.dropouts)} note="selected period"
+        delta={vs(c.dropouts, b?.dropouts, true)} />
+      <Tile icon={Award} tone="orange" label="Achievements" value={num(c.achievements.length)} note="approved names"
+        delta={vs(c.achievements.length, b?.achievements.length)} />
     </TileGrid>
   );
 }
@@ -55,13 +62,15 @@ function AchievementTable({ rows, showSchool = true }) {
 // Print the whole college report, or present it full screen in a meeting.
 export default function PresidentPrint() {
   const academic = useAcademic();
-  const { schools, programs, periods, modules, inYear } = academic;
+  const { schools, programs, periods, modules, inYear, inPrevious, hasPrevious, previousLabel } = academic;
   const data = usePresidentData();
   const [scope, setScope] = useState("all");
   const [presenting, setPresenting] = useState(false);
 
   const label = selectionLabel(academic);
   const c = collegeSummary(data, { schools, programs, periods, inYear });
+  const b = hasPrevious ? collegeSummary(data, { schools, programs, periods, inYear: inPrevious }) : null;
+  const trend = enrollmentTrend(data.enr, academic);
   const included = scope === "all" ? schools : schools.filter((s) => String(s.id) === scope);
   const departments = included.map((s) => ({ school: s, summary: departmentSummary(data, s.id, { programs, modules, inYear }) }));
 
@@ -82,21 +91,23 @@ export default function PresidentPrint() {
       ),
     },
     ...(scope === "all" ? [
-      { title: "College at a Glance", subtitle: label, content: <Card><CollegeTiles c={c} /></Card> },
+      { title: "College at a Glance", subtitle: label, content: <Card><CollegeTiles c={c} b={b} previousLabel={previousLabel} /></Card> },
       {
         title: "Students per School", subtitle: `${num(c.totalEnrolled)} enrollees · ${label}`,
-        content: <Card>{c.totalEnrolled ? <PieChart rows={c.bySchool} size={320} title="Students per school" /> : <Empty>No approved enrollment reports for this period yet.</Empty>}</Card>,
+        content: <Card>{c.totalEnrolled ? <PieChart rows={c.bySchool} size={320} title="Students per school" centerLabel="enrollees"
+          previous={b?.totalEnrolled ? b.bySchool : null} previousLabel={previousLabel} /> : <Empty>No approved enrollment reports for this period yet.</Empty>}</Card>,
       },
       {
         title: "Enrollment by Year Level", subtitle: label,
-        content: <Card>{c.totalEnrolled ? <GroupedBars rows={c.byYear} series={schools.map((s) => s.code)} /> : <Empty>No approved enrollment reports for this period yet.</Empty>}</Card>,
+        content: <Card>{c.totalEnrolled ? <YearLevelChart rows={c.byYear} previousRows={b?.byYear ?? null} groups={schools.map((s) => s.code)} previousLabel={previousLabel} /> : <Empty>No approved enrollment reports for this period yet.</Empty>}</Card>,
       },
+      { title: "Enrollment Trend", subtitle: `The selected period is highlighted · ${label}`, content: <Card><EnrollmentTrend points={trend} /></Card> },
       { title: "Faculty", subtitle: `${num(c.faculty.total)} approved faculty records · ${label}`, content: <Card><FacultyTiles faculty={c.faculty} /></Card> },
-      { title: "Class Monitoring", subtitle: label, content: <ClassMonitoringAnalytics logs={c.logs} schools={schools} /> },
+      { title: "Class Monitoring", subtitle: label, content: <ClassMonitoringAnalytics logs={c.logs} previousLogs={b ? b.logs : null} schools={schools} /> },
       { title: "Departmental Achievements", subtitle: `${num(c.achievements.length)} approved names · ${label}`, content: <Card><AchievementTable rows={c.achievements} /></Card> },
     ] : []),
     ...departments.map(({ school, summary }) => ({
-      title: school.name, subtitle: `${school.code} · ${label}`, content: <DepartmentReport summary={summary} />,
+      title: school.name, subtitle: `${school.code} · ${label}`, content: <DepartmentReport summary={summary} paged={false} />,
     })),
   ];
 
@@ -116,47 +127,16 @@ export default function PresidentPrint() {
       </div>
       <div className="no-print">
         <Notice kind="info">
+          Below is the printed report as it will look on paper. In the print window choose <strong>Save as PDF</strong> to keep a copy,
+          and untick <strong>Headers and footers</strong> so the browser doesn't add its own address and date.
           Presentation keys: <strong>→</strong> next slide, <strong>←</strong> previous, <strong>Esc</strong> to exit.
-          When printing, choose <strong>Save as PDF</strong> as the printer to keep a copy.
         </Notice>
       </div>
 
       {data.loading ? <Card><Loading /></Card> : (
-        <>
-          <div className="ap-print-head">
-            <p className="ap-eyebrow">City College of Tagaytay · Academic Performance Report</p>
-            <h1 className="ap-title">{scope === "all" ? "College Report" : included[0]?.name}</h1>
-            <p className="ap-subtitle">{label} · based on fully approved reports · printed {formatDate(new Date())}</p>
-          </div>
-
-          {scope === "all" && (
-            <>
-              <Card><SectionTitle icon={Users} tone="lavender" title="College at a Glance" /><CollegeTiles c={c} /></Card>
-              <Card>
-                <SectionTitle icon={PieIcon} tone="lavender" title="Students per School" subtitle={`${num(c.totalEnrolled)} enrollees in total.`} />
-                {c.totalEnrolled ? <PieChart rows={c.bySchool} title="Students per school" /> : <Empty>No approved enrollment reports for this period yet.</Empty>}
-              </Card>
-              <Card>
-                <SectionTitle icon={Users} tone="blue" title="Enrollment by Year Level" />
-                {c.totalEnrolled ? <GroupedBars rows={c.byYear} series={schools.map((s) => s.code)} /> : <Empty>No approved enrollment reports for this period yet.</Empty>}
-              </Card>
-              <Card><SectionTitle icon={Briefcase} tone="green" title="Faculty" subtitle={`${num(c.faculty.total)} approved faculty records`} /><FacultyTiles faculty={c.faculty} /></Card>
-              <ClassMonitoringAnalytics logs={c.logs} schools={schools} />
-              <Card><SectionTitle icon={Award} tone="orange" title="Departmental Achievements" /><AchievementTable rows={c.achievements} /></Card>
-            </>
-          )}
-
-          {departments.map(({ school, summary }, i) => (
-            // Each department starts on a new printed page (except when it is the only one).
-            <section key={school.id} className={`ap-print-section${scope === "all" || i > 0 ? " page-break" : ""}`}>
-              <div className="ap-dept-head">
-                <p className="ap-eyebrow">{school.code}</p>
-                <h2 className="ap-title" style={{ fontSize: "1.5rem" }}>{school.name}</h2>
-              </div>
-              <DepartmentReport summary={summary} />
-            </section>
-          ))}
-        </>
+        <div className="ap-paper-wrap">
+          <FormalReport data={data} academic={academic} scope={scope} />
+        </div>
       )}
 
       {presenting && <PresentationMode slides={slides} onClose={() => setPresenting(false)} />}

@@ -1,5 +1,5 @@
 import useApi from "./useApi";
-import { ENROLLMENT_YEARS, yearLabel } from "./academic";
+import { ENROLLMENT_YEARS, byTime, periodShort, yearLabel } from "./academic";
 import { latestBy } from "./format";
 
 // Everything the President pages show. Loaded once per page.
@@ -44,18 +44,10 @@ export function collegeSummary(data, { schools, programs, periods, inYear }) {
     label: yearLabel(y),
     values: schools.map((s) => sum(forSchool(s), (x) => Number(x.report?.[`y${y}_new`] ?? 0) + Number(x.report?.[`y${y}_old`] ?? 0))),
   }));
-  const trend = [...periods].sort((a, b) => a.id - b.id)
-    .map((p) => ({
-      label: `${p.school_year.replace("-", "–")} · ${p.semester}`,
-      value: sum(data.enr.filter((r) => r.status === "approved" && r.academic_period_id === p.id), (r) => r.total_enrolled),
-    }))
-    .filter((r) => r.value > 0);
-
   return {
     totalEnrolled: sum(bySchool, (r) => r.value),
     bySchool,
     byYear,
-    trend,
     reporting: latest.filter((x) => x.report).length,
     programCount: programs.length,
     dropouts: sum(approved(data.ret), (r) => r.type_counts?.dropped),
@@ -63,6 +55,34 @@ export function collegeSummary(data, { schools, programs, periods, inYear }) {
     achievements: approved(data.ach),
     logs: data.logs.filter(inYear),
   };
+}
+
+/*
+ * Enrollees over time, oldest first, with the selection tagged "Current" and the
+ * one before it "Previous". With one semester picked the points are semesters;
+ * with a whole school year picked they are school years (latest report per program).
+ * `match(r)` limits the reports (e.g. to one school or program); approved only by default.
+ */
+export function enrollmentTrend(enr, { periods, programs, pickedPeriod, year, prevPeriod, prevYear }, match = () => true, statuses = ["approved"]) {
+  const ok = enr.filter((r) => statuses.includes(r.status) && match(r));
+  const latestTotal = (rows) => programs.reduce((t, p) => t + Number(latestBy(rows.filter((r) => r.program_id === p.id))?.total_enrolled ?? 0), 0);
+  if (pickedPeriod || !year) {
+    return [...periods].sort(byTime)
+      .map((p) => ({
+        label: periodShort(p),
+        value: latestTotal(ok.filter((r) => Number(r.academic_period_id) === p.id)),
+        tag: pickedPeriod?.id === p.id ? "Current" : prevPeriod?.id === p.id ? "Previous" : undefined,
+      }))
+      .filter((pt) => pt.value > 0 || pt.tag);
+  }
+  const yearOf = (r) => r.academic_period?.school_year ?? periods.find((p) => p.id === Number(r.academic_period_id))?.school_year;
+  return [...new Set(periods.map((p) => p.school_year))].sort()
+    .map((y) => ({
+      label: `AY ${y.replace("-", "–")}`,
+      value: latestTotal(ok.filter((r) => yearOf(r) === y)),
+      tag: y === year ? "Current" : y === prevYear ? "Previous" : undefined,
+    }))
+    .filter((pt) => pt.value > 0 || pt.tag);
 }
 
 // One school's numbers for the selected academic year or semester.
